@@ -1,0 +1,5 @@
+# Secret Keys
+.env
+
+# Python Env
+.venv
