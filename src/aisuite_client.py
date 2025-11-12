@@ -31,3 +31,23 @@ class AiSuiteClient:
         return response.choices[0].message.content
 
 
+    def generate_response_json(self, prompt: str, model: str, temperature: float, system_message: str, json_schema: dict):
+        messages = [
+            {"role": "system", "content": system_message},
+            {"role": "user", "content": prompt}
+        ]
+        raw_response = self.client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=temperature
+        )
+        try:
+            data = json.loads(raw_response)
+            assert isinstance(data.get("key_terms", None), list)
+            print("\nParsed JSON ✅\n", data)
+        except Exception as e:
+            print(
+                "\nJSON parsing failed. Error:",
+                e)
+
+        return raw_response.choices[0].message.content
