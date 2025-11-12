@@ -33,4 +33,24 @@ FEW_SHOT_PROMPT_PARSING = [
 ]
 
 
+PERSONS_SYSTEM_PROMPT = """
+    You are an expert safety engineer specialized in identifying persons at risk in various systems and environments for HARA analysis. 
+    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
+"""
 
+PERSONS_USER_PROMPT = """
+SYSTEM DESCRIPTION:
+{system_description}
+
+REASONING PROCESS: 
+1. Identify the system's environment and context of operation.
+2. List all persons that could interact or come into contact with, include operators, bystanders, maintenance personnel, and any other relevant individuals.
+3. Consider both direct and indirect interactions, as well as who could be affected by the system's operation or failure.
+4. Take into account the persons listed in the system description and other stakeholders.
+5. Ensure the list is comprehensive and relevant to the system's operation.
+
+Strictly provide your answer in the following JSON format:
+{
+    "persons_at_risk": [string]
+}
+"""
