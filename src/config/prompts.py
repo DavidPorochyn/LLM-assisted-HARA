@@ -33,6 +33,7 @@ FEW_SHOT_PROMPT_PARSING = [
 ]
 
 
+# Prompt templates for finding persons at risk in HARA analysis.
 PERSONS_SYSTEM_PROMPT = """
     You are an expert safety engineer specialized in identifying persons at risk in various systems and environments for HARA analysis. 
     You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
