@@ -2,7 +2,6 @@ import json
 from config.prompts import FEW_SHOT_PROMPT_PARSING, PERSONS_SYSTEM_PROMPT, PERSONS_USER_PROMPT
 from aisuite_client import AiSuiteClient
 from config.JSON_schemas import SYSTEM_DESCRIPTION_SCHEMA, PERSONS_AT_RISK_SCHEMA
-import json
 
 class SystemDefinition:
     def __init__(self, description: str, client: AiSuiteClient):
