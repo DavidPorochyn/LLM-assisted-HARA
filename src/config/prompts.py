@@ -55,12 +55,14 @@ Strictly provide your answer in the following JSON format:
     "persons_at_risk": [string]
 }
 """
+
 SYSTEM_PROMPT_PARSING_UML = """
     You are a safety engineering expert specialized in extracting system descriptions from textual renditions of UML diagrams for HARA analysis.
     You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
     Fields: name (string), components (string []), description (string), actuators (string[]), environment (stringÇ[]), people (string[]).
 """
 
+# Prompt for turning text based uml to structured json
 USER_PROMPT_PARSING_UML = """
     TASK: Extract the system description from the following UML diagram : {uml}
     
