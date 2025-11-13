@@ -33,3 +33,61 @@ PERSONS_AT_RISK_SCHEMA = {
     # No other top-level keys are allowed
     "additionalProperties": False
 }
+
+
+# -------------------------------------------------------------------
+# Re-usable definition for a single hazard object
+# Based on: {"description": "..", "person_affected":"", "hazard_category":""}
+# -------------------------------------------------------------------
+SINGLE_HAZARD_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "description": {"type": "string"},
+        "person_affected": {"type": "string"},
+        "hazard_category": {"type": "string"}
+    },
+    "required": ["description", "person_affected", "hazard_category"],
+    "additionalProperties": False
+}
+
+
+# -------------------------------------------------------------------
+# Schema for: {"hazard":[{"description": "..", ...}, ...]}
+# -------------------------------------------------------------------
+HAZARD_LIST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "hazard": {
+            "type": "array",
+            "items": SINGLE_HAZARD_SCHEMA,
+            "minItems": 1
+        }
+    },
+    "required": ["hazard"],
+    "additionalProperties": False
+}
+
+# -------------------------------------------------------------------
+# Schema for: {"failure":[{"actuator": "...", "hazard": {...}, ...}]}
+# -------------------------------------------------------------------
+FAILURE_LIST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "failure": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "actuator": {"type": "string"},
+                    "hazard": SINGLE_HAZARD_SCHEMA,
+                    "description": {"type": "string"}
+                },
+                "required": ["actuator", "hazard", "description"],
+                "additionalProperties": False
+            },
+            "minItems": 1
+        }
+    },
+    "required": ["failure"],
+    "additionalProperties": False
+}
