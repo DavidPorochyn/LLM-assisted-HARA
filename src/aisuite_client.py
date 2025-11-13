@@ -3,7 +3,6 @@ import json
 from jsonschema import validate, ValidationError
 
 
-# TODO: Remove the print statements, either use a logger or pass the error
 def check_json_validity(json_string: str, schema: dict):
     """
     Parses a JSON string and validates it against a given JSON schema.
@@ -22,23 +21,18 @@ def check_json_validity(json_string: str, schema: dict):
     
     except json.JSONDecodeError as e:
         # Handle cases where the string isn't even valid JSON
-        print(f"\nJSON decoding error: {e}")
-        print("\nRaw output was:\n", json_string)
-        return {"_raw_output": json_string, "_error": str(e)}
+        raise
 
     try:
         # 2. Validate the parsed data against the JSON Schema
         validate(instance=data, schema=schema)
         
         # If validation succeeds:
-        print("\nParsed and validated JSON ✅\n", json.dumps(data, indent=2))
         return json_string
 
     except ValidationError as e:
         # Handle cases where the JSON is valid, but the schema doesn't match
-        print(f"\nJSON validation error: {e.message}")
-        print("\nData was:\n", json.dumps(data, indent=2))
-        return {"_raw_output": json_string, "_error": e.message}
+        raise
 
 
 class AiSuiteClient:
