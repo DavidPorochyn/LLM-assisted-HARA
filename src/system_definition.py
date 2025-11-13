@@ -76,6 +76,10 @@ class SystemDefinition:
         except ValidationError as e:
             print(e)
 
+        def improve_description():
+            return ""
 
+        def improve_persons():
+            return ""
 
 
