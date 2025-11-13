@@ -1,16 +1,15 @@
 import json
-from config.prompts import FEW_SHOT_PROMPT_PARSING, PERSONS_SYSTEM_PROMPT, PERSONS_USER_PROMPT
-from aisuite_client import AiSuiteClient
-from config.JSON_schemas import SYSTEM_DESCRIPTION_SCHEMA, PERSONS_AT_RISK_SCHEMA
+from src.config.prompts import FEW_SHOT_PROMPT_PARSING, PERSONS_SYSTEM_PROMPT, PERSONS_USER_PROMPT
+from src.aisuite_client import AiSuiteClient
+from src.config.JSON_schemas import SYSTEM_DESCRIPTION_SCHEMA, PERSONS_AT_RISK_SCHEMA
 
 class SystemDefinition:
-    def __init__(self, description: str, client: AiSuiteClient):
-        self.description = description
+    def __init__(self, client: AiSuiteClient):
         self.client = client
 
-    def extract_description(self):
+    def extract_description(self, description: str):
         messages = FEW_SHOT_PROMPT_PARSING.copy()
-        messages.append({"role": "user", "content": f"System: {self.description}"})
+        messages.append({"role": "user", "content": f"System: {description}"})
 
         response = self.client.generate_response_json_dict(messages,
                                                            model="openai:gpt-4o-mini",
