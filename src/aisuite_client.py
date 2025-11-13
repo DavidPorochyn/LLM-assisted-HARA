@@ -12,8 +12,7 @@ def check_json_validity(json_string: str, schema: dict):
         schema: A valid JSON Schema (dict) to validate against.
 
     Returns:
-        The original json_string if valid, or a dictionary
-        containing the raw output and error message if invalid.
+        The original json_string if valid, or raises an error if invalid.
     """
     try:
         # 1. Parse the JSON string into a Python object
