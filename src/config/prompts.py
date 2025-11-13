@@ -55,3 +55,31 @@ Strictly provide your answer in the following JSON format:
     "persons_at_risk": [string]
 }
 """
+SYSTEM_PROMPT_PARSING_UML = """
+    You are a safety engineering expert specialized in extracting system descriptions from textual renditions of UML diagrams for HARA analysis.
+    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
+    Fields: name (string), components (string []), description (string), actuators (string[]), environment (stringÇ[]), people (string[]).
+"""
+
+USER_PROMPT_PARSING_UML = """
+    TASK: Extract the system description from the following UML diagram : {uml}
+    
+    Analyze the diagram and extract the following fields:
+    1. System Name: The name of the system.
+    2. Components: A list of the main components or parts of the system.
+    3. Actuators: A list of the actuators present in the system.
+    4. Environment: A list of environments where the system operates.
+    5. People: A list of people who may interact with or be affected by the system.
+    6. Description: A brief description of the system's purpose and functionality.
+    
+    Provide your answer strictly in the following JSON format:
+    {
+        "name": "string",
+        "components": ["string"],
+        "description": "string",
+        "actuators": ["string"],
+        "environment": ["string"],
+        "people": ["string"]
+        }
+    
+"""
