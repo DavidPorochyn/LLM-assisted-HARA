@@ -3,3 +3,6 @@
 
 # Python Env
 .venv
+
+# For python console
+*__pycache__
