@@ -63,7 +63,7 @@ HAZARD_LIST_SCHEMA = {
             "minItems": 1
         }
     },
-    "required": ["hazard"],
+    "required": ["hazard_list"],
     "additionalProperties": False
 }
 
