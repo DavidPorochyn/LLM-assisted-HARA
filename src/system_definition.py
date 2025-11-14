@@ -16,10 +16,10 @@ class SystemDefinition:
 
     def __extract_description(self, description: str):
         """
-        Extracts a JSON with the expected parameters from a text input
+        Extracts a JSON with the expected parameters from a text input.
 
         :param description: the raw text provided by the user
-        :return: Structured JSON description
+        :return: Structured JSON description or raises an error if invalid JSON
         """
         messages = FEW_SHOT_PROMPT_PARSING.copy()
         messages.append({"role": "user", "content": f"System: {description}"})
@@ -29,17 +29,15 @@ class SystemDefinition:
                                                                temperature=0.2,
                                                                schema=SYSTEM_DESCRIPTION_SCHEMA)
             return response
-        except JSONDecodeError as e:
-            print(e)
-        except ValidationError as e:
-            print(e)
+        except (JSONDecodeError, ValidationError) as e:
+            raise
 
 
     def __extract_description_uml(self, uml: str):
         """
-        Extracts a JSON with the expected parameters from a UML diagram in text format
+        Extracts a JSON with the expected parameters from a UML diagram in text format.
         :param uml: The UML converted to XMI/JSON
-        :return: Structured JSON description
+        :return: Structured JSON description or raises an error if invalid JSON
         """
         try:
             response = self.client.generate_response_json(system_message=SYSTEM_PROMPT_PARSING_UML,
@@ -48,17 +46,16 @@ class SystemDefinition:
                                                           prompt= USER_PROMPT_PARSING_UML,
                                                           schema=SYSTEM_DESCRIPTION_SCHEMA)
             return response
-        except JSONDecodeError as e:
-            print(e)
-        except ValidationError as e:
-            print(e)
+        except (JSONDecodeError, ValidationError) as e:
+            raise
+
 
     def __extract_people(self, system_description: str ):
         """
-        Extracts or expands the list of persons at risk
+        Extracts or expands the list of persons at risk.
 
         :param system_description: the JSON system description
-        :return: JSON string containing a list of persons at risk
+        :return: JSON string containing a list of persons at risk or raises an error if invalid JSON
         """
 
         user_prompt = PERSONS_USER_PROMPT.format(system_description=json.dumps(system_description))
@@ -71,12 +68,20 @@ class SystemDefinition:
                                                           schema= PERSONS_AT_RISK_SCHEMA
             )
             return response
-        except JSONDecodeError as e:
-            print(e)
-        except ValidationError as e:
-            print(e)
+        except (JSONDecodeError, ValidationError) as e:
+            raise
 
-    def __improve_description(self, description):
+    def __retry(self, fn, *args):
+        attempts = 3
+        for i in range(attempts):
+            try:
+                return fn(*args)
+            except (JSONDecodeError, ValidationError):
+                if i == attempts - 1:
+                    raise
+        return None
+
+    def __improve_description(self, description_json: str, description_user: str):
         return ""
 
 
@@ -91,9 +96,9 @@ class SystemDefinition:
         :return: Structured final JSON String description
         """
         if uml:
-            description_json = self.__extract_description_uml(description)
+            description_json = self.__retry(self.__extract_description_uml, description)
         else:
-            description_json = self.__extract_description(description)
+            description_json = self.__retry(self.__extract_description, description)
 
         persons_at_risk = self.__extract_people(description_json)
         description_dict = json.loads(description_json)
