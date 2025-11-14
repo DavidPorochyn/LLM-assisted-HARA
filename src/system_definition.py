@@ -14,7 +14,7 @@ class SystemDefinition:
     def __init__(self, client: AiSuiteClient):
         self.client = client
 
-    def extract_description(self, description: str):
+    def __extract_description(self, description: str):
         """
         Extracts a JSON with the expected parameters from a text input
 
@@ -35,7 +35,7 @@ class SystemDefinition:
             print(e)
 
 
-    def extract_description_uml(self, uml: str):
+    def __extract_description_uml(self, uml: str):
         """
         Extracts a JSON with the expected parameters from a UML diagram in text format
         :param uml: The UML converted to XMI/JSON
@@ -53,15 +53,15 @@ class SystemDefinition:
         except ValidationError as e:
             print(e)
 
-    def extract_people(self, system_description: str ):
+    def __extract_people(self, system_description: str ):
         """
         Extracts or expands the list of persons at risk
 
         :param system_description: the JSON system description
-        :return: JSON containing a list of persons at risk
+        :return: JSON string containing a list of persons at risk
         """
 
-        user_prompt = PERSONS_USER_PROMPT.format(system_description)
+        user_prompt = PERSONS_USER_PROMPT.format(system_description=json.dumps(system_description))
 
         try:
             response = self.client.generate_response_json(user_prompt,
@@ -76,10 +76,33 @@ class SystemDefinition:
         except ValidationError as e:
             print(e)
 
-        def improve_description():
-            return ""
+    def __improve_description(self, description):
+        return ""
 
-        def improve_persons():
-            return ""
+
+
+    def generate(self, description: str, uml: bool):
+        """
+        Main generation function that returns the complete JSON string description with expanded persons at risk.
+
+        :param description: String describing the system
+        :param uml: Boolean set true if the input is from a UML
+
+        :return: Structured final JSON String description
+        """
+        if uml:
+            description_json = self.__extract_description_uml(description)
+        else:
+            description_json = self.__extract_description(description)
+
+        persons_at_risk = self.__extract_people(description_json)
+        description_dict = json.loads(description_json)
+        persons_at_risk_dict = json.loads(persons_at_risk)
+
+        description_dict["people"] = persons_at_risk_dict["persons_at_risk"]
+        return json.dumps(description_dict)
+
+
+
 
 

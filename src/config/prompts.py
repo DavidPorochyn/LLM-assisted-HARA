@@ -51,9 +51,9 @@ REASONING PROCESS:
 5. Ensure the list is comprehensive and relevant to the system's operation.
 
 Strictly provide your answer in the following JSON format:
-{
+{{
     "persons_at_risk": [string]
-}
+}}
 """
 
 SYSTEM_PROMPT_PARSING_UML = """

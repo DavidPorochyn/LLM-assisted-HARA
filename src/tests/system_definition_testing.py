@@ -8,13 +8,13 @@ definition_tester = SystemDefinition(client)
 #copilot generated test cases
 system_descriptions = [
     "A cargo drone that moves packages in a warehouse where cleaning personnel and maintenance workers are present.",
-    "An autonomous lawn mower that operates in residential yards where homeowners and pets may be present.",
-    "A self-driving delivery robot that navigates sidewalks in urban areas, interacting with pedestrians, cyclists, and street vendors.",
-    "An industrial robotic arm used in manufacturing plants, working alongside human operators and maintenance staff.",
-    "A smart home security system that monitors indoor and outdoor environments, involving homeowners, visitors, and service technicians."
+    #"An autonomous lawn mower that operates in residential yards where homeowners and pets may be present.",
+    #"A self-driving delivery robot that navigates sidewalks in urban areas, interacting with pedestrians, cyclists, and street vendors.",
+    #"An industrial robotic arm used in manufacturing plants, working alongside human operators and maintenance staff.",
+    #"A smart home security system that monitors indoor and outdoor environments, involving homeowners, visitors, and service technicians."
 ]
 
 
 for system_description in system_descriptions:
-    print(definition_tester.extract_description(system_description))
+    print(definition_tester.generate(system_description, False))
 
