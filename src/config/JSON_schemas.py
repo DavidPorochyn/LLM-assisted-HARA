@@ -57,7 +57,7 @@ SINGLE_HAZARD_SCHEMA = {
 HAZARD_LIST_SCHEMA = {
     "type": "object",
     "properties": {
-        "hazard": {
+        "hazard_list": {
             "type": "array",
             "items": SINGLE_HAZARD_SCHEMA,
             "minItems": 1
