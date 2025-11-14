@@ -130,10 +130,11 @@ Format:
 
 Do not repeat the inputs.
 Do not add any conversational text, explanations, or justifications.
+Do not ask for further information.
 
 Your response MUST be a JSON FIle of the actuator failure modes following the following schema:
 
-{“failure”:[{“actuator”: 	“...”, “hazard”: {…}, “failure_description”: “...”}]}
+{“failure”:[{“actuator”: “...”, “hazard”: {"description": "...","person_affected": "...","hazard_category": "..."}, “failure_description”: “...”}]}
 """
 
 ACTUATOR_USER_PROMPT = """
