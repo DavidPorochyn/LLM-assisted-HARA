@@ -5,7 +5,7 @@ from jsonschema import ValidationError
 from src.config.prompts import (FEW_SHOT_PROMPT_PARSING, PERSONS_SYSTEM_PROMPT, PERSONS_USER_PROMPT,
                                 SYSTEM_PROMPT_PARSING_UML, USER_PROMPT_PARSING_UML, SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT, SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT)
 from src.aisuite_client import AiSuiteClient
-from src.config.JSON_schemas import SYSTEM_DESCRIPTION_SCHEMA, PERSONS_AT_RISK_SCHEMA
+from src.config.JSON_schemas import SYSTEM_DESCRIPTION_SCHEMA, PERSONS_AT_RISK_SCHEMA, SYSTEM_DESCRIPTION_CRITIQUE_SCHEMA
 
         # TODO: Implement criticize method
         # TODO: Add iterative prompting
@@ -89,7 +89,7 @@ class SystemDefinition:
                     raise
         return None
 
-    def __criticize(self, description_json: str, description_user: str):
+    def criticize(self, description_json: str, description_user: str):
         """
         Criticizes the system description.
 
@@ -97,14 +97,14 @@ class SystemDefinition:
         :param description_user:
         :return: A structured JSON string critic of the description
         """
-        user_prompt = USER_PROMPT_PARSING_UML.format(user_input = description_user, system_json = description_json)
+        user_prompt = SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT.format(user_input = description_user, system_json = description_json)
 
         try:
             response = self.client.generate_response_json(prompt = user_prompt,
                                                           model = "openai:gpt-4o-mini",
                                                           temperature = 0.2,
-                                                          system_message = PERSONS_SYSTEM_PROMPT,
-                                                          schema = PERSONS_AT_RISK_SCHEMA)
+                                                          system_message = SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT,
+                                                          schema= SYSTEM_DESCRIPTION_CRITIQUE_SCHEMA)
             return response
         except (JSONDecodeError, ValidationError) as e:
             raise

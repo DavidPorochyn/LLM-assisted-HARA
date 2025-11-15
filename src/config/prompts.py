@@ -108,9 +108,9 @@ SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT = """
     
     OUTPUT: 
     {{
-        "correctness": {{"score": [string], "issues": [string] }},
-        "specificity": {{"score": [string], "issues": [string] }},
-        "extraction": {{"score": [string], "issues": [string] }},
+        "correctness": {{"score": string, "issues": string }},
+        "specificity": {{"score": string, "issues": string }},
+        "extraction": {{"score": string, "issues": string }},
         "overall_score": [float]
     }}
     
