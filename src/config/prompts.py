@@ -113,6 +113,33 @@ SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT = """
         "extraction": {{"score": string, "issues": string }},
         "overall_score": [float]
     }}
+"""
+
+ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT = """
+    You are refining a system definition according to expert feedback.
     
+    ORIGINAL INPUT: {user_input}
     
+    CURRENT JSON : {current_json}
+    
+    CRITIQUE FEEDBACK : {critique_feedback}
+    
+    Produce an IMPROVED JSON that:
+        - Fixes all critical issues
+        - Addresses all suggestions
+        - Keeps correct information from current JSON
+        - Extracts any missed details from original input
+        - Adds units to all measurements
+        - Makes descriptions more specific
+        
+    Provide your answer strictly in the following JSON format:
+    {{
+        "name": "string",
+        "components": ["string"],
+        "description": "string",
+        "actuators": ["string"],
+        "environment": ["string"],
+        "people": ["string"]
+        }}
+        Return only JSON according to the specified schema, no prose.
 """

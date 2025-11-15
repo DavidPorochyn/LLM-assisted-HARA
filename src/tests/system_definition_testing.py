@@ -1,7 +1,7 @@
 import src.aisuite_client
 from src.system_definition import SystemDefinition
-import json
 
+#TODO: Test generation with different options and write down results
 
 client = src.aisuite_client.AiSuiteClient()
 definition_tester = SystemDefinition(client)
