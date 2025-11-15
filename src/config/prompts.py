@@ -59,7 +59,7 @@ Strictly provide your answer in the following JSON format:
 SYSTEM_PROMPT_PARSING_UML = """
     You are a safety engineering expert specialized in extracting system descriptions from textual renditions of UML diagrams for HARA analysis.
     You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
-    Fields: name (string), components (string []), description (string), actuators (string[]), environment (stringÇ[]), people (string[]).
+    Fields: name (string), components (string []), description (string), actuators (string[]), environment (string[]), people (string[]).
 """
 
 # Prompt for turning text based uml to structured json
@@ -83,5 +83,36 @@ USER_PROMPT_PARSING_UML = """
         "environment": ["string"],
         "people": ["string"]
         }
+    
+"""
+
+SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT = """
+    You are a safety engineering expert specializing in reviewing and evaluating the quality of a system definition for HARA analysis.
+    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
+    Fields: correctness (dict), specificity (dict), extraction (dict), overall score (float)
+"""
+
+SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT = """
+    ORIGINAL INPUT:
+    {user_input}
+    
+    GENERATED_JSON:
+    {system_json}
+    
+    Evaluate the given generated json on the following criteria, if the given data is correct do not give any issues:
+    1. CORRECTNESS: Are the generated fields realistic and correct for the given system?
+    2. SPECIFICITY: Are the generated lists and description specific and concrete enough?
+    3. EXTRACTION: Was all the relevant information from the user input captured?
+    
+    Rate each criteria out of 10 and provide a overall score out of 10 and return then in JSON format according to the following schema:
+    
+    OUTPUT: 
+    {{
+        "correctness": {{"score": string, "issues": string }},
+        "specificity": {{"score": string, "issues": string }},
+        "extraction": {{"score": string, "issues": string }},
+        "overall_score": [float]
+    }}
+    
     
 """

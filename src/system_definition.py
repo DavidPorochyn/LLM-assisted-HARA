@@ -2,9 +2,10 @@ import json
 from json import JSONDecodeError
 from jsonschema import ValidationError
 
-from src.config.prompts import FEW_SHOT_PROMPT_PARSING, PERSONS_SYSTEM_PROMPT, PERSONS_USER_PROMPT, SYSTEM_PROMPT_PARSING_UML, USER_PROMPT_PARSING_UML
+from src.config.prompts import (FEW_SHOT_PROMPT_PARSING, PERSONS_SYSTEM_PROMPT, PERSONS_USER_PROMPT,
+                                SYSTEM_PROMPT_PARSING_UML, USER_PROMPT_PARSING_UML, SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT, SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT)
 from src.aisuite_client import AiSuiteClient
-from src.config.JSON_schemas import SYSTEM_DESCRIPTION_SCHEMA, PERSONS_AT_RISK_SCHEMA
+from src.config.JSON_schemas import SYSTEM_DESCRIPTION_SCHEMA, PERSONS_AT_RISK_SCHEMA, SYSTEM_DESCRIPTION_CRITIQUE_SCHEMA
 
         # TODO: Implement criticize method
         # TODO: Add iterative prompting
@@ -39,11 +40,12 @@ class SystemDefinition:
         :param uml: The UML converted to XMI/JSON
         :return: Structured JSON description or raises an error if invalid JSON
         """
+        user_prompt = USER_PROMPT_PARSING_UML.format(uml = json.dumps(uml))
         try:
             response = self.client.generate_response_json(system_message=SYSTEM_PROMPT_PARSING_UML,
                                                           model="openai:gpt-4o-mini",
                                                           temperature=0.2,
-                                                          prompt= USER_PROMPT_PARSING_UML,
+                                                          prompt= user_prompt,
                                                           schema=SYSTEM_DESCRIPTION_SCHEMA)
             return response
         except (JSONDecodeError, ValidationError) as e:
@@ -61,7 +63,7 @@ class SystemDefinition:
         user_prompt = PERSONS_USER_PROMPT.format(system_description=json.dumps(system_description))
 
         try:
-            response = self.client.generate_response_json(user_prompt,
+            response = self.client.generate_response_json(prompt= user_prompt,
                                                           model="openai:gpt-4o-mini",
                                                           temperature=0.2,
                                                           system_message=PERSONS_SYSTEM_PROMPT,
@@ -72,6 +74,12 @@ class SystemDefinition:
             raise
 
     def __retry(self, fn, *args):
+        """
+        Executes a function three times or until it executes without error.
+        :param fn: the function
+        :param args: the arguments
+        :return: The return value of the function or after three tries raises an error
+        """
         attempts = 3
         for i in range(attempts):
             try:
@@ -81,8 +89,27 @@ class SystemDefinition:
                     raise
         return None
 
-    def __improve_description(self, description_json: str, description_user: str):
-        return ""
+    def criticize(self, description_json: str, description_user: str):
+        """
+        Criticizes the system description.
+
+        :param description_json:
+        :param description_user:
+        :return: A structured JSON string critic of the description
+        """
+        user_prompt = SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT.format(user_input = description_user, system_json = description_json)
+
+        try:
+            response = self.client.generate_response_json(prompt = user_prompt,
+                                                          model = "openai:gpt-4o-mini",
+                                                          temperature = 0.2,
+                                                          system_message = SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT,
+                                                          schema= SYSTEM_DESCRIPTION_CRITIQUE_SCHEMA)
+            return response
+        except (JSONDecodeError, ValidationError) as e:
+            raise
+
+
 
 
 
