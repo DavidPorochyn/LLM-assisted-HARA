@@ -24,8 +24,8 @@ class SystemDefinition:
         messages.append({"role": "user", "content": f"System: {description}"})
         try:
             response = self.client.generate_response_json_dict(messages,
-                                                               model="openai:gpt-4o-mini",
-                                                               temperature=0.2,
+                                                               model="openai:gpt-5-mini",
+                                                               temperature=1,
                                                                schema=SYSTEM_DESCRIPTION_SCHEMA)
             return response
         except (JSONDecodeError, ValidationError) as e:
@@ -35,14 +35,15 @@ class SystemDefinition:
     def __extract_description_uml(self, uml: str):
         """
         Extracts a JSON with the expected parameters from a UML diagram in text format.
+
         :param uml: The UML converted to XMI/JSON
         :return: Structured JSON description or raises an error if invalid JSON
         """
         user_prompt = USER_PROMPT_PARSING_UML.format(uml = json.dumps(uml))
         try:
             response = self.client.generate_response_json(system_message=SYSTEM_PROMPT_PARSING_UML,
-                                                          model="openai:gpt-4o-mini",
-                                                          temperature=0.2,
+                                                          model="openai:gpt-5-mini",
+                                                          temperature=1,
                                                           prompt= user_prompt,
                                                           schema=SYSTEM_DESCRIPTION_SCHEMA)
             return response
@@ -62,8 +63,8 @@ class SystemDefinition:
 
         try:
             response = self.client.generate_response_json(prompt= user_prompt,
-                                                          model="openai:gpt-4o-mini",
-                                                          temperature=0.2,
+                                                          model="openai:gpt-5-mini",
+                                                          temperature=1,
                                                           system_message=PERSONS_SYSTEM_PROMPT,
                                                           schema= PERSONS_AT_RISK_SCHEMA
             )
@@ -99,8 +100,8 @@ class SystemDefinition:
 
         try:
             response = self.client.generate_response_json(prompt = user_prompt,
-                                                          model = "openai:gpt-4o-mini",
-                                                          temperature = 0.2,
+                                                          model = "openai:gpt-5-mini",
+                                                          temperature = 1,
                                                           system_message = SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT,
                                                           schema= SYSTEM_DESCRIPTION_CRITIQUE_SCHEMA)
             return response
@@ -131,17 +132,20 @@ class SystemDefinition:
 
         description_dict["people"] = persons_at_risk_dict["persons_at_risk"]
 
-        for i in range(3):
+        #Iterative prompting
+        for i in range(1):
             critique_feedback = self.criticize(description_dict, description)
+
             user_message = ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT.format(user_input = description, current_json = description_dict, critique_feedback = critique_feedback)
             response = self.client.generate_response_json(prompt = user_message,
-                                                          model = "openai:gpt-4o-mini",
-                                                          temperature=0.2,
+                                                          model = "openai:gpt-5-mini",
+                                                          temperature=1,
                                                           system_message = json.dumps(FEW_SHOT_PROMPT_PARSING[0]),
                                                           schema = SYSTEM_DESCRIPTION_SCHEMA
                                                           )
             description_dict = json.loads(response)
-        return json.dumps(description_dict)
+
+        return description_dict
 
 
 
