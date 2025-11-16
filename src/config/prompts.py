@@ -129,7 +129,6 @@ ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT = """
         - Addresses all suggestions
         - Keeps correct information from current JSON
         - Extracts any missed details from original input
-        - Adds units to all measurements
         - Makes descriptions more specific
         
     Provide your answer strictly in the following JSON format:
