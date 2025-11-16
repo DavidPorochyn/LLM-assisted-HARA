@@ -85,3 +85,69 @@ USER_PROMPT_PARSING_UML = """
         }
     
 """
+
+# Prompt templates for finding hazards in HARA analysis
+HAZARDS_SYSTEM_PROMPT="""
+    You are an expert safety engineer specialized in identifying system-level hazards for HARA analysis.
+    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
+"""
+
+HAZARDS_USER_PROMPT="""
+    SYSTEM DESCRIPTION:
+    {system}
+
+    PERSONS AT RISK:
+    {persons}
+
+    REASONING PROCESS:
+    1. Analyze the system’s functions, components, operating modes, and environment.
+    2. Identify all credible malfunctions, abnormal behaviors, and failure conditions.
+    3. Consider hazards arising from:
+        - loss of function
+        - unintended function
+        - degraded function
+        - interaction failures between components, humans, or the environment
+    4. Consider hazards affecting the listed persons and any reasonably foreseeable others.
+    5. Include hazard types: electrical, mechanical, chemical, thermal, biological, and information.
+    6. Ensure hazards are described at the system level (not causes or consequences).
+    7. Use the guide phrase ONLY for internal reasoning. It MUST NOT appear in the final output in any form:
+        "How could the <<system>> harm a <<role>> through <<harm>>?"
+
+    Strictly provide your answer in the following JSON format:
+    {{
+        "hazard_list": [{{"description": string, 
+                            "person_affected": string, 
+                            "hazard_category": string}}]
+    }}
+"""
+
+HAZARDS_IMPROVE_SYSTEM_PROMPT = """
+    You are an assistant improving a HARA analysis based on reviewer feedback.
+    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
+"""
+
+HAZARDS_IMPROVE_USER_PROMPT = """
+    Here is the previous HARA analysis:
+
+    {previous_output}
+
+    Here is the system description:
+    {system}
+
+    Here are the persons at risk:
+    {persons}
+
+    Here is the user’s feedback:
+    {feedback}
+
+    Please improve the analysis accordingly.
+
+    Strictly provide your answer in the following JSON format:
+    {{
+        "hazard_list": [{{"description": string, 
+                            "person_affected": string, 
+                            "hazard_category": string}}]
+    }}
+"""
+
+
