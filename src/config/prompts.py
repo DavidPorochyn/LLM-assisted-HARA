@@ -86,6 +86,133 @@ USER_PROMPT_PARSING_UML = """
     
 """
 
+SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT = """
+    You are a safety engineering expert specializing in reviewing and evaluating the quality of a system definition for HARA analysis.
+    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
+    Fields: correctness (dict), specificity (dict), extraction (dict), overall score (float)
+"""
+
+SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT = """
+    ORIGINAL INPUT:
+    {user_input}
+    
+    GENERATED_JSON:
+    {system_json}
+    
+    Evaluate the given generated json on the following criteria, if the given data is correct do not give any issues:
+    1. CORRECTNESS: Are the generated fields realistic and correct for the given system?
+    2. SPECIFICITY: Are the generated lists and description specific and concrete enough?
+    3. EXTRACTION: Was all the relevant information from the user input captured?
+    
+    Rate each criteria out of 10 and provide a overall score out of 10 and return then in JSON format according to the following schema:
+    
+    OUTPUT: 
+    {{
+        "correctness": {{"score": string, "issues": string }},
+        "specificity": {{"score": string, "issues": string }},
+        "extraction": {{"score": string, "issues": string }},
+        "overall_score": [float]
+    }}
+"""
+
+ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT = """
+    You are refining a system definition according to expert feedback.
+    
+    ORIGINAL INPUT: {user_input}
+    
+    CURRENT JSON : {current_json}
+    
+    CRITIQUE FEEDBACK : {critique_feedback}
+    
+    Produce an IMPROVED JSON that:
+        - Fixes all critical issues
+        - Addresses all suggestions
+        - Keeps correct information from current JSON
+        - Extracts any missed details from original input
+        - Adds units to all measurements
+        - Makes descriptions more specific
+        
+    Provide your answer strictly in the following JSON format:
+    {{
+        "name": "string",
+        "components": ["string"],
+        "description": "string",
+        "actuators": ["string"],
+        "environment": ["string"],
+        "people": ["string"]
+        }}
+        Return only JSON according to the specified schema, no prose.
+"""
+
+#---------------------------------------------------------------------------------------------------------------------------------------
+
+# Prompt templates for finding hazards in HARA analysis
+HAZARDS_SYSTEM_PROMPT="""
+    You are an expert safety engineer specialized in identifying system-level hazards for HARA analysis.
+    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
+"""
+
+HAZARDS_USER_PROMPT="""
+    SYSTEM DESCRIPTION:
+    {system}
+
+    PERSONS AT RISK:
+    {persons}
+
+    REASONING PROCESS:
+    1. Analyze the system’s functions, components, operating modes, and environment.
+    2. Identify all credible malfunctions, abnormal behaviors, and failure conditions.
+    3. Consider hazards arising from:
+        - loss of function
+        - unintended function
+        - degraded function
+        - interaction failures between components, humans, or the environment
+    4. Consider hazards affecting the listed persons and any reasonably foreseeable others.
+    5. Include hazard types: electrical, mechanical, chemical, thermal, biological, and information.
+    6. Ensure hazards are described at the system level (not causes or consequences).
+    7. Use the guide phrase ONLY for internal reasoning. It MUST NOT appear in the final output in any form:
+        "How could the <<system>> harm a <<role>> through <<harm>>?"
+
+    Strictly provide your answer in the following JSON format:
+    {{
+        "hazard_list": [{{"description": string, 
+                            "person_affected": string, 
+                            "hazard_category": string}}]
+    }}
+"""
+
+HAZARDS_IMPROVE_SYSTEM_PROMPT = """
+    You are an assistant improving a HARA analysis based on reviewer feedback.
+    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
+"""
+
+HAZARDS_IMPROVE_USER_PROMPT = """
+    Here is the previous HARA analysis:
+
+    {previous_output}
+
+    Here is the system description:
+    {system}
+
+    Here are the persons at risk:
+    {persons}
+
+    Here is the user’s feedback:
+    {feedback}
+
+    Please improve the analysis accordingly.
+
+    Strictly provide your answer in the following JSON format:
+    {{
+        "hazard_list": [{{"description": string, 
+                            "person_affected": string, 
+                            "hazard_category": string}}]
+    }}
+"""
+
+#---------------------------------------------------------------------------------------------------------------------------------------
+# Prompt templates for finding actuator failure modes in HARA analysis
+
 ACTUATOR_SYSTEM_PROMT = """
 You are an expert Functional Safety Engineer with deep specialization in Hazard Analysis and Risk Assessment (HARA) methodologies, particularly as defined in standards like ISO 26262.
 
@@ -154,126 +281,4 @@ ACTUATOR_IMPROVE_PROMPT = """
 The user wants you to make some changes. 
 Keep to your answer style from before, answer only in minimal JSON and do not ask any questions.
 Only change content when explicitly asked for by the user!
-"""
-
-# Prompt templates for finding hazards in HARA analysis
-HAZARDS_SYSTEM_PROMPT="""
-    You are an expert safety engineer specialized in identifying system-level hazards for HARA analysis.
-    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
-"""
-
-HAZARDS_USER_PROMPT="""
-    SYSTEM DESCRIPTION:
-    {system}
-
-    PERSONS AT RISK:
-    {persons}
-
-    REASONING PROCESS:
-    1. Analyze the system’s functions, components, operating modes, and environment.
-    2. Identify all credible malfunctions, abnormal behaviors, and failure conditions.
-    3. Consider hazards arising from:
-        - loss of function
-        - unintended function
-        - degraded function
-        - interaction failures between components, humans, or the environment
-    4. Consider hazards affecting the listed persons and any reasonably foreseeable others.
-    5. Include hazard types: electrical, mechanical, chemical, thermal, biological, and information.
-    6. Ensure hazards are described at the system level (not causes or consequences).
-    7. Use the guide phrase ONLY for internal reasoning. It MUST NOT appear in the final output in any form:
-        "How could the <<system>> harm a <<role>> through <<harm>>?"
-
-    Strictly provide your answer in the following JSON format:
-    {{
-        "hazard_list": [{{"description": string, 
-                            "person_affected": string, 
-                            "hazard_category": string}}]
-    }}
-"""
-
-HAZARDS_IMPROVE_SYSTEM_PROMPT = """
-    You are an assistant improving a HARA analysis based on reviewer feedback.
-    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
-"""
-
-HAZARDS_IMPROVE_USER_PROMPT = """
-    Here is the previous HARA analysis:
-
-    {previous_output}
-
-    Here is the system description:
-    {system}
-
-    Here are the persons at risk:
-    {persons}
-
-    Here is the user’s feedback:
-    {feedback}
-
-    Please improve the analysis accordingly.
-
-    Strictly provide your answer in the following JSON format:
-    {{
-        "hazard_list": [{{"description": string, 
-                            "person_affected": string, 
-                            "hazard_category": string}}]
-    }}
-"""
-
-SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT = """
-    You are a safety engineering expert specializing in reviewing and evaluating the quality of a system definition for HARA analysis.
-    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
-    Fields: correctness (dict), specificity (dict), extraction (dict), overall score (float)
-"""
-
-SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT = """
-    ORIGINAL INPUT:
-    {user_input}
-    
-    GENERATED_JSON:
-    {system_json}
-    
-    Evaluate the given generated json on the following criteria, if the given data is correct do not give any issues:
-    1. CORRECTNESS: Are the generated fields realistic and correct for the given system?
-    2. SPECIFICITY: Are the generated lists and description specific and concrete enough?
-    3. EXTRACTION: Was all the relevant information from the user input captured?
-    
-    Rate each criteria out of 10 and provide a overall score out of 10 and return then in JSON format according to the following schema:
-    
-    OUTPUT: 
-    {{
-        "correctness": {{"score": string, "issues": string }},
-        "specificity": {{"score": string, "issues": string }},
-        "extraction": {{"score": string, "issues": string }},
-        "overall_score": [float]
-    }}
-"""
-
-ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT = """
-    You are refining a system definition according to expert feedback.
-    
-    ORIGINAL INPUT: {user_input}
-    
-    CURRENT JSON : {current_json}
-    
-    CRITIQUE FEEDBACK : {critique_feedback}
-    
-    Produce an IMPROVED JSON that:
-        - Fixes all critical issues
-        - Addresses all suggestions
-        - Keeps correct information from current JSON
-        - Extracts any missed details from original input
-        - Adds units to all measurements
-        - Makes descriptions more specific
-        
-    Provide your answer strictly in the following JSON format:
-    {{
-        "name": "string",
-        "components": ["string"],
-        "description": "string",
-        "actuators": ["string"],
-        "environment": ["string"],
-        "people": ["string"]
-        }}
-        Return only JSON according to the specified schema, no prose.
 """
