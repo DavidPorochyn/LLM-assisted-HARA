@@ -48,8 +48,18 @@ class AiSuiteClient:
         except Exception as e:
             print("python-dotenv not installed or ..env not found.")
 
-    # Basic request with no JSON validation
+
     def generate_response(self, prompt: str, model: str, temperature: float, system_message: str):
+        """
+        Gets the result for a specific prompt from the specified model with no JSON format verification.
+
+        :param prompt: String containing the user prompt.
+        :param model: String specifying the llm model to be used.
+        :param temperature: Temperature (randomness/creativity of the response), float between 0.1 and 1.0.
+        :param system_message: String containing the system prompt.
+
+        :return: Raw response string
+        """
         messages = [
             {"role": "system", "content": system_message},
             {"role": "user", "content": prompt}
@@ -61,14 +71,34 @@ class AiSuiteClient:
         )
         return response.choices[0].message.content
 
-    # JSON validated response
+
     def generate_response_json(self, prompt: str, model: str, temperature: float, system_message: str, schema: dict):
+        """
+        Same as generate_response, but with validation against a JSON schema.
+
+        :param prompt: String containing the user prompt.
+        :param model: String with llm to be used.
+        :param temperature: Float for temperature.
+        :param system_message: String containing the system prompt.
+        :param schema: A valid JSON Schema (dict) to validate against.
+
+        :return: The original json_string if valid, or raises an error if invalid.
+        """
         raw_response = self.generate_response(prompt, model, temperature, system_message)
         return check_json_validity(raw_response, schema)
 
-    # JSON validated response with dictionary containing messages (for few-shot prompts e.g.)
-    def generate_response_json_dict(self, messages: list[dict[str, str]], model: str, temperature: float, schema: dict):
 
+    def generate_response_json_dict(self, messages: list[dict[str, str]], model: str, temperature: float, schema: dict):
+        """
+        Same as generate_response_json, but allows a list of dictionaries as a user message to accommodate for few-shot messages.
+
+        :param messages: Dictionary containing the "user", "system" and "assistant" prompts.
+        :param model: String with llm to be used.
+        :param temperature: Float for temperature.
+        :param schema: A valid JSON Schema (dict) to validate against.
+
+        :return: The original json_string if valid, or raises an error if invalid.
+        """
         response = self.client.chat.completions.create(
             model=model,
             messages=messages,

@@ -34,6 +34,45 @@ PERSONS_AT_RISK_SCHEMA = {
     "additionalProperties": False
 }
 
+# -------------------------------------------------------------------
+# Schema for system definition critique
+# -------------------------------------------------------------------
+SYSTEM_DESCRIPTION_CRITIQUE_SCHEMA = {
+  "type": "object",
+  "properties": {
+    "correctness": {
+      "type": "object",
+      "properties": {
+        "score": { "type": "string" },
+        "issues": { "type": "string" }
+      },
+      "required": ["score", "issues"]
+    },
+    "specificity": {
+      "type": "object",
+      "properties": {
+        "score": { "type": "string" },
+        "issues": { "type": "string" }
+      },
+      "required": ["score", "issues"]
+    },
+    "extraction": {
+      "type": "object",
+      "properties": {
+        "score": { "type": "string" },
+        "issues": { "type": "string" }
+      },
+      "required": ["score", "issues"]
+    },
+    "overall_score": {
+      "type": "number"
+    }
+  },
+  "required": ["correctness", "specificity", "extraction", "overall_score"],
+    "additionalProperties": False
+}
+
+
 
 # -------------------------------------------------------------------
 # Re-usable definition for a single hazard object
@@ -57,13 +96,13 @@ SINGLE_HAZARD_SCHEMA = {
 HAZARD_LIST_SCHEMA = {
     "type": "object",
     "properties": {
-        "hazard": {
+        "hazard_list": {
             "type": "array",
             "items": SINGLE_HAZARD_SCHEMA,
             "minItems": 1
         }
     },
-    "required": ["hazard"],
+    "required": ["hazard_list"],
     "additionalProperties": False
 }
 
