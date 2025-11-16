@@ -1,79 +1,15 @@
 import src.actuators as ac
+import src.aisuite_client as ai
+import src.config.JSON_schemas as sc
 
 system = "A cargo drone that moves packages in a warehouse"
 persons = "general Person, maintainance Worker, Bystander, Cleaning Personell"
-hazards = """
-- Lacerations/cuts from direct contact with rotating blades — General Person  
-- Lacerations/cuts from direct contact with rotating blades — Bystander  
-- Lacerations/cuts from direct contact with rotating blades — Maintenance Worker  
-- Lacerations/cuts from direct contact with rotating blades — Cleaning Personnel
+hazards = """[{"description":"Penetrating laceration or amputation from direct contact with spinning rotor/propeller blades","person_affected":"general Person, maintainance Worker, Bystander, Cleaning Personell","hazard_category":"laceration/amputation"},{"description":"High‑velocity blade fragment projectile impact causing penetration, blunt trauma or fatality after propeller failure","person_affected":"general Person, maintainance Worker, Bystander, Cleaning Personell","hazard_category":"flying debris/penetration"},{"description":"Detached motor/hub or blade mass striking person after structural/attachment failure","person_affected":"general Person, maintainance Worker, Bystander, Cleaning Personell","hazard_category":"impact/blunt trauma"},{"description":"Entanglement of clothing, tools, hair or limbs in rotating rotors during close work leading to severe laceration or amputation","person_affected":"maintainance Worker, Cleaning Personell","hazard_category":"entanglement"},{"description":"Rotor wash (downwash/sidewash) throwing loose objects, tools or inventory at persons causing impact injuries or penetrating trauma","person_affected":"general Person, Bystander, Cleaning Personell, maintainance Worker","hazard_category":"aerodynamic/impact"},{"description":"Transient thrust spikes or control failure causing sudden collision with person (blunt trauma, fractures)","person_affected":"general Person, Bystander, Cleaning Personell, maintainance Worker","hazard_category":"collision/impact"},{"description":"Sudden loss of lift or uncontrolled descent causing drone to fall onto person (crush, blunt trauma)","person_affected":"general Person, Bystander, Cleaning Personell, maintainance Worker","hazard_category":"fall/crush"},{"description":"Rotor resonance or structural fatigue failure creating uncontrolled disintegration and multiple high‑energy fragments","person_affected":"general Person, Bystander, Cleaning Personell, maintainance Worker","hazard_category":"structural failure/flying debris"},{"description":"Blade tip vortex or concentrated airflow dislodging stacked goods or shelving, causing items to fall on persons (crush/impact)","person_affected":"maintainance Worker, Bystander, Cleaning Personell","hazard_category":"aerodynamic/secondary impact"},{"description":"Airflow stirring dust and particulate causing impaired visibility and trips/falls or respiratory irritation/inhalation issues","person_affected":"Cleaning Personell, maintainance Worker, Bystander","hazard_category":"visibility/respiratory hazard"},{"description":"Ejected fastener or component from propeller/mount impact causing localized penetrating injury (eye, face)","person_affected":"general Person, maintainance Worker, Bystander, Cleaning Personell","hazard_category":"flying debris/eye injury"},{"description":"Propulsion system seizure or imbalance causing violent vibration that throws the drone into persons or destabilizes shelving (impact/crush)","person_affected":"general Person, maintainance Worker, Bystander, Cleaning Personell","hazard_category":"vibration/structural interaction"},{"description":"Rotating blade contacting overhead fixtures/ductwork and dislodging parts onto persons below","person_affected":"general Person, Bystander, Cleaning Personell, maintainance Worker","hazard_category":"secondary impact/falling objects"},{"description":"Battery/motor/propulsion failure leading to thermal runaway, fire or explosion causing burns and smoke inhalation","person_affected":"general Person, maintainance Worker, Bystander, Cleaning Personell","hazard_category":"fire/explosion/burns"},{"description":"Ignition of combustible dust or vapor cloud by hot motor parts or spark from rotor strike causing explosion or fire","person_affected":"general Person, maintainance Worker, Bystander, Cleaning Personell","hazard_category":"ignition/explosion"},{"description":"Sharp fragment lodging in eye or soft tissue from blade fracture resulting in permanent impairment","person_affected":"general Person, Bystander, Cleaning Personell, maintainance Worker","hazard_category":"penetration/eye injury"},{"description":"Rotating blades generating high SPLs in confined space causing acute or chronic hearing damage","person_affected":"maintainance Worker, Cleaning Personell, Bystander","hazard_category":"acoustic/hearing damage"},{"description":"Blade strike causing amputated limb to become projectile risking secondary injuries to others nearby","person_affected":"general Person, Bystander, Cleaning Personell, maintainance Worker","hazard_category":"secondary projectile/penetration"},{"description":"Ingestion of foreign object into propeller causing fragmentation and unpredictable fragment trajectories injuring nearby people","person_affected":"general Person, Bystander, Cleaning Personell, maintainance Worker","hazard_category":"mechanical failure/flying debris"},{"description":"Partial blade failure causing asymmetric thrust and uncontrolled yaw/pitch that drives drone into persons or infrastructure","person_affected":"general Person, Bystander, Cleaning Personell, maintainance Worker","hazard_category":"loss of control/collision"},{"description":"Rotor‑induced electrostatic discharge igniting flammable materials or vapors causing burns/explosion","person_affected":"general Person, maintainance Worker, Bystander, Cleaning Personell","hazard_category":"electrostatic ignition/explosion"},{"description":"Sharp trailing edge contact causing deep lacerations to hands or limbs during pick‑up or recovery operations","person_affected":"maintainance Worker, Cleaning Personell","hazard_category":"laceration/during handling"},{"description":"Rotor strike while person is on ladder or elevated platform causing fall from height in addition to laceration","person_affected":"maintainance Worker, Cleaning Personell, Bystander","hazard_category":"combined laceration/fall hazard"},{"description":"Propeller detachment impacting ventilation or sprinkler systems causing secondary water damage and slipping hazards leading to injuries","person_affected":"general Person, Bystander, Cleaning Personell, maintainance Worker","hazard_category":"secondary environmental hazard"},{"description":"Sharp fragments entering HVAC ducting leading to recirculation of hazardous debris and delayed injuries to occupants","person_affected":"general Person, Bystander, Cleaning Personell, maintainance Worker","hazard_category":"secondary contamination/flying debris"}]"""
 
-- Amputation/severing of fingers or limbs from blade strike — Maintenance Worker  
-- Amputation/severing of fingers or limbs from blade strike — General Person  
-- Amputation/severing of fingers or limbs from blade strike — Bystander
+fail = ac.FailureModeGenerator("openai:gpt-5-mini", system, persons, hazards)
 
-- Penetrating wounds from high‑velocity blade fragments after catastrophic prop/rotor failure — Bystander  
-- Penetrating wounds from high‑velocity blade fragments after catastrophic prop/rotor failure — Maintenance Worker  
-- Penetrating wounds from high‑velocity blade fragments after catastrophic prop/rotor failure — Cleaning Personnel
+print(ai.check_json_validity(fail.generate(), sc.FAILURE_LIST_SCHEMA))
 
-- Blunt‑force trauma from impact with whole rotorcraft or large rotor component during loss of control or collision — General Person  
-- Blunt‑force trauma from impact with whole rotorcraft or large rotor component — Maintenance Worker
+critique = input("Please enter your critique\n")
 
-- Skull/brain injuries from falling debris dislodged by rotor downwash (ceiling panels, shelving, cargo) — Bystander  
-- Skull/brain injuries from falling debris dislodged by rotor downwash — Cleaning Personnel
-
-- Eye trauma from propelled fragments, fast dust, or debris in propwash — General Person  
-- Eye trauma from propelled fragments, fast dust, or debris in propwash — Cleaning Personnel
-
-- Pulmonary irritation, inhalation of dust/particulates aerosolized by propwash (respiratory distress, asthma exacerbation) — Cleaning Personnel  
-- Pulmonary irritation, inhalation of dust/particulates aerosolized by propwash — Maintenance Worker
-
-- Ingestion/choking on small fragments or debris accelerated by rotor wash — General Person  
-- Ingestion/choking on small fragments or debris accelerated by rotor wash — Bystander
-
-- Secondary impact injuries from unsecured items/stock blown off shelves by downwash striking people — Bystander  
-- Secondary impact injuries from unsecured items/stock blown off shelves by downwash — Maintenance Worker
-
-- Falls from ladders/scaffolding caused by sudden rotor downwash or gusts during indoor flight — Maintenance Worker  
-- Falls from ladders/scaffolding caused by sudden rotor downwash — Cleaning Personnel
-
-- Loss of balance/knockdown from strong rotor downwash leading to fractures or other trauma — General Person  
-- Loss of balance/knockdown from strong rotor downwash — Bystander
-
-- Eye/skin/airway exposure to aerosolized chemicals or powders stirred up by propwash — Cleaning Personnel  
-- Eye/skin/airway exposure to aerosolized chemicals or powders stirred up by propwash — Maintenance Worker
-
-- Hearing damage (acute or temporary threshold shift, tinnitus) from high rotor noise in confined indoor space — General Person  
-- Hearing damage from high rotor noise — Maintenance Worker
-
-- Clothing/hair entanglement in rotors causing strangulation, severe laceration, or dragging injuries — Cleaning Personnel  
-- Clothing/hair entanglement in rotors causing strangulation or severe injury — Maintenance Worker
-
-- Impact/crush injuries from dropped battery or propulsion component after blade/bearing failure — Maintenance Worker  
-- Impact/crush injuries from dropped battery or propulsion component — Bystander
-
-- Thermal burns from hot propulsion components or from fire after propeller/battery puncture caused by blade fragments — Maintenance Worker  
-- Thermal burns from fire triggered by punctured energy storage after rotor/prop failure — General Person
-
-- Projectile impact from tools or loose hardware thrown by rotor wash causing punctures or blunt trauma — Maintenance Worker  
-- Projectile impact from tools or loose hardware thrown by rotor wash — Bystander
-
-- Structural collapse or local collapse of shelving triggered by downwash or collision, causing crush injuries — General Person  
-- Structural collapse of shelving causing crush injuries — Maintenance Worker
-
-- Electrocution or electrical burns if rotorcraft causes conductive debris to contact live electrical installations — Maintenance Worker  
-- Electrocution risk from rotor‑induced contact with power lines/fixtures — Bystander
-
-- Abrasions and contusions from being brushed by spinning blade tips or unsteady aircraft surfaces — Cleaning Personnel  
-- Abrasions and contusions from being brushed by spinning blade tips — Bystander
-
-- Eye injuries from glare/reflections or sudden bright flashes if prop damage exposes battery cells or ignites — General Person  
-- Eye injuries from flashes/sparks after propulsion system failure — Maintenance Worker
-
-- Psychological trauma (panic, shock) from sudden close‑range rotorcraft failure or blade fragmentation event — Bystander  
-- Psychological trauma from near‑miss or witnessing severe injuries — Cleaning Personnel
-"""
-
-fail = ac.FailureModeGenerator(system, persons, hazards)
-
-print(fail.generate())
+print(fail.improve(critique))

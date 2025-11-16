@@ -132,9 +132,11 @@ Do not repeat the inputs.
 Do not add any conversational text, explanations, or justifications.
 Do not ask for further information.
 
-Your response MUST be a JSON FIle of the actuator failure modes following the following schema:
+Your response MUST be a minified JSON of the actuator failure modes following the following schema:
 
 {“failure”:[{“actuator”: “...”, “hazard”: {"description": "...","person_affected": "...","hazard_category": "..."}, “failure_description”: “...”}]}
+
+Make sure to keep the hazard field exactly the same as in the input. 
 """
 
 ACTUATOR_USER_PROMPT = """
@@ -148,3 +150,8 @@ Previous teams have found following potential hazards:
 {hazards}
 """
 
+ACTUATOR_IMPROVE_PROMPT = """
+The user wants you to make some changes. 
+Keep to your answer style from before, answer only in minimal JSON and do not ask any questions.
+Only change content when explicitly asked for by the user!
+"""

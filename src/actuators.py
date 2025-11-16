@@ -1,8 +1,9 @@
 import src.aisuite_client as ai
-from src.config.prompts import ACTUATOR_SYSTEM_PROMT, ACTUATOR_USER_PROMPT
+from src.config.prompts import ACTUATOR_SYSTEM_PROMT, ACTUATOR_USER_PROMPT, ACTUATOR_IMPROVE_PROMPT
+from src.config.JSON_schemas import FAILURE_LIST_SCHEMA
 
 class FailureModeGenerator():
-  def __init__(self, system_description, persons, physical_hazards) -> None:
+  def __init__(self, model, system_description, persons, physical_hazards) -> None:
     """Initializes an instance of Module 5 in the HARA analysis
 
     Args:
@@ -13,14 +14,22 @@ class FailureModeGenerator():
     self.model_output = None
     self.system = system_description
     self.persons = persons
-    self.input = input
+    data = {"system": self.system, "persons": self.persons, "hazards": physical_hazards}
+    self.prompt = ACTUATOR_USER_PROMPT.format(**data)
     self.ai = ai.AiSuiteClient()
+    self.model = model
 
   def generate(self) -> str:
-    data = {"system": self.system, "persons": self.persons, "hazards": self.input}
-    user_prompt = ACTUATOR_USER_PROMPT.format(**data)
-    self.output = self.ai.generate_response(user_prompt, "openai:gpt-5", 1, ACTUATOR_SYSTEM_PROMT)
+    self.output = self.ai.generate_response(self.prompt, "openai:gpt-5-mini", 1, ACTUATOR_SYSTEM_PROMT)
     return self.output
 
   def improve(self, user_feedback:str) -> str:
-    return ""
+    message = [
+      {"role":"system","content":ACTUATOR_SYSTEM_PROMT},
+      {"role":"user", "content":self.prompt},
+      {"role":"assistant","content":self.output},
+      {"role":"system","content":ACTUATOR_IMPROVE_PROMPT},
+      {"role":"user","content":user_feedback}
+    ]
+    self.output = self.ai.generate_response_json_dict(message, self.model, 1.0, FAILURE_LIST_SCHEMA)
+    return self.output

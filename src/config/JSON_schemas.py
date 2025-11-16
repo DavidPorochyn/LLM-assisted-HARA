@@ -82,7 +82,7 @@ FAILURE_LIST_SCHEMA = {
                     "hazard": SINGLE_HAZARD_SCHEMA,
                     "failure_description": {"type": "string"}
                 },
-                "required": ["actuator", "hazard", "description"],
+                "required": ["actuator", "hazard", "failure_description"],
                 "additionalProperties": False
             },
             "minItems": 1
