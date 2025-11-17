@@ -1,5 +1,5 @@
 import src.aisuite_client as ai
-from src.config.prompts import ACTUATOR_SYSTEM_PROMT, ACTUATOR_USER_PROMPT, ACTUATOR_IMPROVE_PROMPT
+from src.config.prompts import ACTUATOR_SYSTEM_PROMPT, ACTUATOR_USER_PROMPT, ACTUATOR_IMPROVE_PROMPT
 from src.config.JSON_schemas import FAILURE_LIST_SCHEMA
 
 class FailureModeGenerator():
@@ -20,12 +20,12 @@ class FailureModeGenerator():
     self.model = model
 
   def generate(self) -> str:
-    self.output = self.ai.generate_response(self.prompt, "openai:gpt-5-mini", 1, ACTUATOR_SYSTEM_PROMT)
+    self.output = self.ai.generate_response(self.prompt, "openai:gpt-5-mini", 1, ACTUATOR_SYSTEM_PROMPT)
     return self.output
 
   def improve(self, user_feedback:str) -> str:
     message = [
-      {"role":"system","content":ACTUATOR_SYSTEM_PROMT},
+      {"role":"system","content":ACTUATOR_SYSTEM_PROMPT},
       {"role":"user", "content":self.prompt},
       {"role":"assistant","content":self.output},
       {"role":"system","content":ACTUATOR_IMPROVE_PROMPT},
