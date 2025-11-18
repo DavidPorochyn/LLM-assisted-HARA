@@ -1,6 +1,9 @@
 import src.actuators as ac
 import src.aisuite_client as ai
 import src.config.JSON_schemas as sc
+import os
+
+print("Running:", os.path.abspath(__file__))
 
 system = "A cargo drone that moves packages in a warehouse"
 persons = "general Person, maintainance Worker, Bystander, Cleaning Personell"

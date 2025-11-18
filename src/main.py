@@ -8,7 +8,7 @@ from src.physical import PhysicalImpactIdentifier
 from src.actuators import FailureModeGenerator
 
 
-DEFAULT_MODEL = "openai:gpt-4o-mini"
+DEFAULT_MODEL = "openai:gpt-5-mini"
 
 # Saves Json output
 def save_output(name: str, content: str):

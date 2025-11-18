@@ -6,7 +6,7 @@ from src.config.prompts import   (
 PHYSICAL_IMPROVE_USER_PROMPT,
 PHYSICAL_IMPROVE_SYSTEM_PROMPT,
 )
-from src.tests.actuator_testing import persons
+persons = "general Person, maintainance Worker, Bystander, Cleaning Personell"
 
 
 class PhysicalImpactIdentifier:
