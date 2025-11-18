@@ -69,7 +69,8 @@ def run_hara_pipeline(system_description: str):
         DEFAULT_MODEL,
         system_description=system_json_str,
         persons=persons_json_str,
-        physical_hazards=physical_output,
+        hazards=hazards_output,
+        physical_hazards=physical_output
     )
     failure_output = failure_gen.generate()
 
