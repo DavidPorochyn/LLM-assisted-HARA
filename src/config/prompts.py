@@ -143,6 +143,31 @@ ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT = """
         Return only JSON according to the specified schema, no prose.
 """
 
+IMPROVEMENT_SYSTEM_PROMPT = """
+    You are an assistant improving a HARA analysis based on reviewer feedback.
+    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
+    Fields: name (string), components (string []), description (string), actuators (string[]), environment (string[]), people (string[]).
+"""
+
+IMPROVEMENT_USER_PROMPT = """
+    PREVIOUS HARA ANALYSIS:
+    {previous_output}
+    
+    USER FEEDBACK:
+    {feedback}
+    
+    Improve the analysis accordingly.
+    Provide your answer strictly in the following JSON format:
+    {{
+        "name": "string",
+        "components": ["string"],
+        "description": "string",
+        "actuators": ["string"],
+        "environment": ["string"],
+        "people": ["string"]
+        }}
+        Return only JSON according to the specified schema, no prose.
+"""
 #---------------------------------------------------------------------------------------------------------------------------------------
 
 # Prompt templates for finding hazards in HARA analysis

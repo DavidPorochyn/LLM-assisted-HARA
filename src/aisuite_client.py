@@ -44,7 +44,6 @@ class AiSuiteClient:
         try:
             from dotenv import load_dotenv
             _ = load_dotenv()
-            print("Loaded ..env.")
         except Exception as e:
             print("python-dotenv not installed or ..env not found.")
 

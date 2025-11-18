@@ -18,5 +18,8 @@ system_descriptions = [
 for system_description in system_descriptions:
     result = definition_tester.generate(system_description, False)
     print(result)
+    feedback = input("Please provide feedback on the output: ")
+    result = definition_tester.improve(result, feedback)
+    print(result)
 
 
