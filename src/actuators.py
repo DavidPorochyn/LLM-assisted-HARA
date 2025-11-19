@@ -29,6 +29,9 @@ class FailureModeGenerator():
     failures = q.Queue()
 
     n_hazards = len(self.hazards["hazard_list"])
+    if batch_size < 1:
+      batch_size = n_hazards
+
     for i in range(0, n_hazards, batch_size):
       batch = self.hazards["hazard_list"][i:i+batch_size]
       t = threading.Thread(target=self.__generate_batch, args=(batch,failures))
@@ -44,6 +47,7 @@ class FailureModeGenerator():
 
     output = {"failure":f}
     self.output = json.dumps(output)
+
     return self.output
 
   def __generate_batch(self, hazards_json, result_queue) -> None:
@@ -61,5 +65,7 @@ class FailureModeGenerator():
       {"role":"system","content":ACTUATOR_IMPROVE_PROMPT},
       {"role":"user","content":user_feedback}
     ]
-    self.output = self.ai.generate_response_json_dict(message, self.model, 1.0, FAILURE_LIST_SCHEMA)
+    f = json.loads(self.ai.generate_response_json_dict(message, self.model, 1.0, FAILURE_LIST_SCHEMA))
+    output = {"failure": f}
+    self.output = json.dumps(output)
     return self.output

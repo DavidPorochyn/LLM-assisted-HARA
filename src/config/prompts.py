@@ -342,6 +342,7 @@ Format:
 Do not repeat the inputs.
 Do not add any conversational text, explanations, or justifications.
 Do not ask for further information.
+Each hazard should be considered at least once.
 
 Your response MUST be a minified JSON of the actuator failure modes following the following schema:
 
