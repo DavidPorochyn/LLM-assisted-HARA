@@ -1,6 +1,7 @@
 import src.aisuite_client as ai
 from src.config.prompts import ACTUATOR_SYSTEM_PROMT, ACTUATOR_USER_PROMPT, ACTUATOR_IMPROVE_PROMPT
 from src.config.JSON_schemas import FAILURE_LIST_SCHEMA
+import json
 
 class FailureModeGenerator():
   def __init__(self, model, system_description, persons, physical_hazards) -> None:
@@ -14,19 +15,32 @@ class FailureModeGenerator():
     self.model_output = None
     self.system = system_description
     self.persons = persons
-    data = {"system": self.system, "persons": self.persons, "hazards": physical_hazards}
-    self.prompt = ACTUATOR_USER_PROMPT.format(**data)
+    self.hazards = json.loads(hazards)
     self.ai = ai.AiSuiteClient()
     self.model = model
 
-  def generate(self) -> str:
-    self.output = self.ai.generate_response(self.prompt, "openai:gpt-5-mini", 1, ACTUATOR_SYSTEM_PROMT)
+    data = {"system": self.system, "persons": self.persons, "hazards": hazards}
+    self.full_prompt = ACTUATOR_USER_PROMPT.format(**data)
+
+  def generate(self, batch_size) -> str:
+    failures = json.loads("[]")
+    for i in range(0, len(self.hazards) - batch_size, batch_size):
+      batch = self.hazards[i:i+batch_size]
+      failures += json.loads(self.__generate_batch(batch))
+    self.output = json.dumps(failures)
     return self.output
+
+  def __generate_batch(self, hazards_json) -> str:
+    hazards = json.dumps(hazards_json)
+    data = {"system": self.system, "persons": self.persons, "hazards": hazards}
+    prompt = ACTUATOR_USER_PROMPT.format(**data)
+    output = self.ai.generate_response(prompt, "openai:gpt-5-mini", 1, ACTUATOR_SYSTEM_PROMPT)
+    return output
 
   def improve(self, user_feedback:str) -> str:
     message = [
-      {"role":"system","content":ACTUATOR_SYSTEM_PROMT},
-      {"role":"user", "content":self.prompt},
+      {"role":"system","content":ACTUATOR_SYSTEM_PROMPT},
+      {"role":"user", "content":self.full_prompt},
       {"role":"assistant","content":self.output},
       {"role":"system","content":ACTUATOR_IMPROVE_PROMPT},
       {"role":"user","content":user_feedback}

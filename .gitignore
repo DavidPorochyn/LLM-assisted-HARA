@@ -4,5 +4,8 @@
 # Python Env
 .venv
 
+# VS Code config
+.vscode
+
 # For python console
 *__pycache__
