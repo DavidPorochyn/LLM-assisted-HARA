@@ -3,7 +3,7 @@ from src.config.prompts import ACTUATOR_SYSTEM_PROMPT, ACTUATOR_USER_PROMPT, ACT
 from src.config.JSON_schemas import FAILURE_LIST_SCHEMA
 
 class FailureModeGenerator():
-  def __init__(self, model, system_description, persons, physical_hazards) -> None:
+  def __init__(self, model, system_description, persons, hazards, physical_hazards) -> None:
     """Initializes an instance of Module 5 in the HARA analysis
 
     Args:
@@ -14,7 +14,7 @@ class FailureModeGenerator():
     self.model_output = None
     self.system = system_description
     self.persons = persons
-    data = {"system": self.system, "persons": self.persons, "hazards": physical_hazards}
+    data = {"system": self.system, "persons": self.persons, "hazards": hazards}
     self.prompt = ACTUATOR_USER_PROMPT.format(**data)
     self.ai = ai.AiSuiteClient()
     self.model = model

@@ -111,7 +111,7 @@ SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT = """
         "correctness": {{"score": string, "issues": string }},
         "specificity": {{"score": string, "issues": string }},
         "extraction": {{"score": string, "issues": string }},
-        "overall_score": [float]
+        "overall_score": float
     }}
 """
 
@@ -352,7 +352,7 @@ Your response MUST be a minified JSON of the actuator failure modes following th
 
 {“failure”:[{“actuator”: “...”, “hazard”: {"description": "...","person_affected": "...","hazard_category": "..."}, “failure_description”: “...”}]}
 
-Make sure to keep the hazard field exactly the same as in the input. 
+Make sure to keep the content of the hazard field exactly the same as in the input, but adhere to the provided schema.
 """
 
 ACTUATOR_USER_PROMPT = """

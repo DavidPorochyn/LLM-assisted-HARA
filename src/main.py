@@ -8,7 +8,7 @@ from src.physical import PhysicalImpactIdentifier
 from src.actuators import FailureModeGenerator
 
 
-DEFAULT_MODEL = "openai:gpt-4o-mini"
+DEFAULT_MODEL = "openai:gpt-5-mini"
 
 # Saves Json output
 def save_output(name: str, content: str):
@@ -69,7 +69,8 @@ def run_hara_pipeline(system_description: str):
         DEFAULT_MODEL,
         system_description=system_json_str,
         persons=persons_json_str,
-        physical_hazards=physical_output,
+        hazards=hazards_output,
+        physical_hazards=physical_output
     )
     failure_output = failure_gen.generate()
 
