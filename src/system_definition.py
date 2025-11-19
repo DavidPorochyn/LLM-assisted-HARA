@@ -164,6 +164,4 @@ class SystemDefinition:
                                                           system_message=json.dumps(FEW_SHOT_PROMPT_PARSING[0]),
                                                           schema=SYSTEM_DESCRIPTION_SCHEMA
                                                           )
-
-
-        return json.loads(description_dict)
+        return json.loads(description_dict, indent=2)
