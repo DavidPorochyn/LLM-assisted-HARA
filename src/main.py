@@ -72,7 +72,7 @@ def run_hara_pipeline(system_description: str):
         hazards=hazards_output,
         physical_hazards=physical_output
     )
-    failure_output = failure_gen.generate()
+    failure_output = failure_gen.generate(-1) # specify batch size, -1 means everything is processed at once
 
     print("=== Step 5: Actuator Failure Modes ===")
     print(failure_output)
