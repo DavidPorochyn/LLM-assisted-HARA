@@ -15,14 +15,14 @@ with open(f"{script_dir}/outputs/step2_persons.json", "r") as f:
 with open(f"{script_dir}/outputs/step3_hazards.json", "r") as f:
   hazards = json.loads(f.read())
 
-hazards = hazards["hazard_list"]
+hazards = hazards["hazard_list"][:2]
 hazards = {"hazard_list":hazards}
 hazards = json.dumps(hazards)
 
 fail = ac.FailureModeGenerator("openai:gpt-5-mini", system, persons, hazards, hazards)
 
 with open(f"{script_dir}/outputs/step5_actuator_failures.json", "w") as f:
-  f.write(fail.generate(5))
+  f.write(fail.generate(1))
 
 critique = input("Please enter your critique\n")
 
