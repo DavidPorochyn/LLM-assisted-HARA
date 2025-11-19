@@ -3,10 +3,13 @@ from json import JSONDecodeError
 from jsonschema import ValidationError
 
 from src.config.prompts import (FEW_SHOT_PROMPT_PARSING, PERSONS_SYSTEM_PROMPT, PERSONS_USER_PROMPT,
-                                SYSTEM_PROMPT_PARSING_UML, USER_PROMPT_PARSING_UML, SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT,
-                                SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT, ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT)
+                                SYSTEM_PROMPT_PARSING_UML, USER_PROMPT_PARSING_UML,
+                                SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT,
+                                SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT, ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT,
+                                IMPROVEMENT_SYSTEM_PROMPT, IMPROVEMENT_USER_PROMPT)
 from src.aisuite_client import AiSuiteClient
-from src.config.JSON_schemas import SYSTEM_DESCRIPTION_SCHEMA, PERSONS_AT_RISK_SCHEMA, SYSTEM_DESCRIPTION_CRITIQUE_SCHEMA
+from src.config.JSON_schemas import SYSTEM_DESCRIPTION_SCHEMA, PERSONS_AT_RISK_SCHEMA, \
+    SYSTEM_DESCRIPTION_CRITIQUE_SCHEMA
 
 
 class SystemDefinition:
@@ -24,33 +27,32 @@ class SystemDefinition:
         messages.append({"role": "user", "content": f"System: {description}"})
         try:
             response = self.client.generate_response_json_dict(messages,
-                                                               model="openai:gpt-4o-mini",
-                                                               temperature=0.2,
+                                                               model="openai:gpt-5-mini",
+                                                               temperature=1,
                                                                schema=SYSTEM_DESCRIPTION_SCHEMA)
             return response
         except (JSONDecodeError, ValidationError) as e:
             raise
 
-
     def __extract_description_uml(self, uml: str):
         """
         Extracts a JSON with the expected parameters from a UML diagram in text format.
+
         :param uml: The UML converted to XMI/JSON
         :return: Structured JSON description or raises an error if invalid JSON
         """
-        user_prompt = USER_PROMPT_PARSING_UML.format(uml = json.dumps(uml))
+        user_prompt = USER_PROMPT_PARSING_UML.format(uml=json.dumps(uml))
         try:
             response = self.client.generate_response_json(system_message=SYSTEM_PROMPT_PARSING_UML,
-                                                          model="openai:gpt-4o-mini",
-                                                          temperature=0.2,
-                                                          prompt= user_prompt,
+                                                          model="openai:gpt-5-mini",
+                                                          temperature=1,
+                                                          prompt=user_prompt,
                                                           schema=SYSTEM_DESCRIPTION_SCHEMA)
             return response
         except (JSONDecodeError, ValidationError) as e:
             raise
 
-
-    def __extract_people(self, system_description: str ):
+    def __extract_people(self, system_description: str):
         """
         Extracts or expands the list of persons at risk.
 
@@ -61,12 +63,12 @@ class SystemDefinition:
         user_prompt = PERSONS_USER_PROMPT.format(system_description=json.dumps(system_description))
 
         try:
-            response = self.client.generate_response_json(prompt= user_prompt,
-                                                          model="openai:gpt-4o-mini",
-                                                          temperature=0.2,
+            response = self.client.generate_response_json(prompt=user_prompt,
+                                                          model="openai:gpt-5-mini",
+                                                          temperature=1,
                                                           system_message=PERSONS_SYSTEM_PROMPT,
-                                                          schema= PERSONS_AT_RISK_SCHEMA
-            )
+                                                          schema=PERSONS_AT_RISK_SCHEMA
+                                                          )
             return response
         except (JSONDecodeError, ValidationError) as e:
             raise
@@ -91,25 +93,43 @@ class SystemDefinition:
         """
         Criticizes the system description.
 
-        :param description_json:
-        :param description_user:
+        :param description_json: The JSON string of the system description
+        :param description_user: The original user input description
         :return: A structured JSON string critic of the description
         """
-        user_prompt = SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT.format(user_input = description_user, system_json = description_json)
+        user_prompt = SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT.format(user_input=description_user,
+                                                                    system_json=description_json)
 
         try:
-            response = self.client.generate_response_json(prompt = user_prompt,
-                                                          model = "openai:gpt-4o-mini",
-                                                          temperature = 0.2,
-                                                          system_message = SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT,
-                                                          schema= SYSTEM_DESCRIPTION_CRITIQUE_SCHEMA)
+            response = self.client.generate_response_json(prompt=user_prompt,
+                                                          model="openai:gpt-5-mini",
+                                                          temperature=1,
+                                                          system_message=SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT,
+                                                          schema=SYSTEM_DESCRIPTION_CRITIQUE_SCHEMA)
             return response
         except (JSONDecodeError, ValidationError) as e:
             raise
 
+    def improve(self, previous_output: str, feedback :str):
+        """
+        Improves the system description based on user feedback.
 
+        :param previous_output: The previous system description JSON
+        :param feedback: The user feedback to improve the description
+        :return: A structured JSON string with the improved description
+        """
+        user_prompt = IMPROVEMENT_USER_PROMPT.format(previous_output=previous_output, feedback=feedback)
 
-
+        try:
+            response = self.client.generate_response_json(prompt=user_prompt,
+                                                          model="openai:gpt-5-mini",
+                                                          temperature=1,
+                                                          system_message=IMPROVEMENT_SYSTEM_PROMPT,
+                                                          schema=SYSTEM_DESCRIPTION_SCHEMA
+                                                          )
+            return response
+        except (JSONDecodeError, ValidationError) as e:
+            raise
 
     def generate(self, description: str, uml: bool):
         """
@@ -131,19 +151,17 @@ class SystemDefinition:
 
         description_dict["people"] = persons_at_risk_dict["persons_at_risk"]
 
-        for i in range(3):
+        #Iterative prompting: self critique loop
+        for i in range(1):
             critique_feedback = self.criticize(description_dict, description)
-            user_message = ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT.format(user_input = description, current_json = description_dict, critique_feedback = critique_feedback)
-            response = self.client.generate_response_json(prompt = user_message,
-                                                          model = "openai:gpt-4o-mini",
-                                                          temperature=0.2,
-                                                          system_message = json.dumps(FEW_SHOT_PROMPT_PARSING[0]),
-                                                          schema = SYSTEM_DESCRIPTION_SCHEMA
+
+            user_message = ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT.format(user_input=description,
+                                                                          current_json=description_dict,
+                                                                          critique_feedback=critique_feedback)
+            description_dict = self.client.generate_response_json(prompt=user_message,
+                                                          model="openai:gpt-5-mini",
+                                                          temperature=1,
+                                                          system_message=json.dumps(FEW_SHOT_PROMPT_PARSING[0]),
+                                                          schema=SYSTEM_DESCRIPTION_SCHEMA
                                                           )
-            description_dict = json.loads(response)
-        return json.dumps(description_dict)
-
-
-
-
-
+        return json.loads(description_dict, indent=2)

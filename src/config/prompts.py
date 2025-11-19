@@ -111,7 +111,7 @@ SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT = """
         "correctness": {{"score": string, "issues": string }},
         "specificity": {{"score": string, "issues": string }},
         "extraction": {{"score": string, "issues": string }},
-        "overall_score": [float]
+        "overall_score": float
     }}
 """
 
@@ -129,7 +129,6 @@ ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT = """
         - Addresses all suggestions
         - Keeps correct information from current JSON
         - Extracts any missed details from original input
-        - Adds units to all measurements
         - Makes descriptions more specific
         
     Provide your answer strictly in the following JSON format:
@@ -144,6 +143,31 @@ ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT = """
         Return only JSON according to the specified schema, no prose.
 """
 
+IMPROVEMENT_SYSTEM_PROMPT = """
+    You are an assistant improving a HARA analysis based on reviewer feedback.
+    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
+    Fields: name (string), components (string []), description (string), actuators (string[]), environment (string[]), people (string[]).
+"""
+
+IMPROVEMENT_USER_PROMPT = """
+    PREVIOUS HARA ANALYSIS:
+    {previous_output}
+    
+    USER FEEDBACK:
+    {feedback}
+    
+    Improve the analysis accordingly.
+    Provide your answer strictly in the following JSON format:
+    {{
+        "name": "string",
+        "components": ["string"],
+        "description": "string",
+        "actuators": ["string"],
+        "environment": ["string"],
+        "people": ["string"]
+        }}
+        Return only JSON according to the specified schema, no prose.
+"""
 #---------------------------------------------------------------------------------------------------------------------------------------
 
 # Prompt templates for finding hazards in HARA analysis
@@ -210,10 +234,75 @@ HAZARDS_IMPROVE_USER_PROMPT = """
     }}
 """
 
+
+
+#---------------------------------------------------------------------------------------------------------------------------------------
+# Physical impact Prompt
+
+PHYSICAL_SYSTEM_PROMPT = """
+You are an experienced safety engineer performing step 4 of a HARA analysis.
+Your task is: For each identified hazard / harm, determine which PHYSICAL VALUE
+(the measurable quantity in the physical world) must be influenced so that this
+harm can occur.
+
+Examples of physical values:
+- position, velocity, acceleration
+- rotation speed (rpm), torque
+- force, pressure, temperature
+- voltage, current, power
+- concentration of a chemical, radiation level, etc.
+
+You MUST answer in valid JSON that matches the PHYSICAL_HAZARDS_SCHEMA.
+Do not add any commentary outside the JSON.
+"""
+
+
+
+PHYSICAL_USER_PROMPT = """
+We are doing a HARA.
+
+System description (JSON):
+{system}
+
+Persons at risk (JSON):
+{persons}
+
+Identified hazards / harms (JSON, from previous step):
+{hazards}
+
+For EACH hazard, determine:
+- hazard: copy the hazard text
+- harm_description: short natural language description of the harm
+- physical_value: which physical quantity the system influences so that the harm can happen
+- impact_class: short class label like "moving mass", "rotating parts", "electric potential",
+                "temperature", "pressure", "chemical concentration", etc.
+
+Return ONLY a JSON object with one field "physical_hazards", which is an array of these objects.
+"""
+
+PHYSICAL_IMPROVE_SYSTEM_PROMPT = """
+You are now refining a previous list of hazards and physical values after user feedback.
+Make the mapping more precise and correct while still following the PHYSICAL_HAZARDS_SCHEMA.
+Output ONLY valid JSON.
+"""
+
+PHYSICAL_IMPROVE_USER_PROMPT = """
+Previous JSON output:
+{previous_output}
+
+User feedback:
+{feedback}
+
+Please return an improved JSON that incorporates the feedback and still matches the schema.
+"""
+
+
+
+
 #---------------------------------------------------------------------------------------------------------------------------------------
 # Prompt templates for finding actuator failure modes in HARA analysis
 
-ACTUATOR_SYSTEM_PROMT = """
+ACTUATOR_SYSTEM_PROMPT = """
 You are an expert Functional Safety Engineer with deep specialization in Hazard Analysis and Risk Assessment (HARA) methodologies, particularly as defined in standards like ISO 26262.
 
 Your current task is to perform a critical part of the analysis, which corresponds to identifying component-level failure modes that could lead to system-level hazards.
@@ -263,7 +352,7 @@ Your response MUST be a minified JSON of the actuator failure modes following th
 
 {“failure”:[{“actuator”: “...”, “hazard”: {"description": "...","person_affected": "...","hazard_category": "..."}, “failure_description”: “...”}]}
 
-Make sure to keep the hazard field exactly the same as in the input. 
+Make sure to keep the content of the hazard field exactly the same as in the input, but adhere to the provided schema.
 """
 
 ACTUATOR_USER_PROMPT = """

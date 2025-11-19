@@ -9,3 +9,6 @@
 
 # For python console
 *__pycache__
+
+# outputs folder
+outputs

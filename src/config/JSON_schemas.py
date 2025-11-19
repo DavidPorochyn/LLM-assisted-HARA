@@ -130,3 +130,26 @@ FAILURE_LIST_SCHEMA = {
     "required": ["failure"],
     "additionalProperties": False
 }
+
+# -------------------------------------------------------------------
+# Hazard Identification physical value impact
+# -------------------------------------------------------------------
+
+PHYSICAL_HAZARDS_SCHEMA = {
+"type": "object",
+    "properties": {
+        "physical_hazards": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "hazard": {"type": "string"},
+                    "physical_value": {"type": "string"}
+                },
+                "required": ["hazard", "physical_value"]
+            }
+        }
+    },
+    "required": ["physical_hazards"]
+}
+

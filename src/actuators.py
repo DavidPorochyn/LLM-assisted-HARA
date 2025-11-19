@@ -1,10 +1,10 @@
 import src.aisuite_client as ai
-from src.config.prompts import ACTUATOR_SYSTEM_PROMT, ACTUATOR_USER_PROMPT, ACTUATOR_IMPROVE_PROMPT
+from src.config.prompts import ACTUATOR_SYSTEM_PROMPT, ACTUATOR_USER_PROMPT, ACTUATOR_IMPROVE_PROMPT
 from src.config.JSON_schemas import FAILURE_LIST_SCHEMA
 import json
 
 class FailureModeGenerator():
-  def __init__(self, model, system_description, persons, physical_hazards) -> None:
+  def __init__(self, model, system_description, persons, hazards, physical_hazards) -> None:
     """Initializes an instance of Module 5 in the HARA analysis
 
     Args:
