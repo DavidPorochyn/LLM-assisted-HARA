@@ -110,25 +110,19 @@ HAZARD_LIST_SCHEMA = {
 # Schema for: {"failure":[{"actuator": "...", "hazard": {...}, ...}]}
 # -------------------------------------------------------------------
 FAILURE_LIST_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "failure": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "actuator": {"type": "string"},
-                    "hazard": SINGLE_HAZARD_SCHEMA,
-                    "failure_description": {"type": "string"}
-                },
-                "required": ["actuator", "hazard", "failure_description"],
-                "additionalProperties": False
-            },
-            "minItems": 1
-        }
+    "type": "array",
+    "items": {
+        "type": "object",
+        "properties": {
+            "actuator": {"type": "string"},
+            "hazard": SINGLE_HAZARD_SCHEMA,
+            "failure_description": {"type": "string"},
+            "failure_mode" : {"type": "string"}
+        },
+        "required": ["actuator", "hazard", "failure_description"],
+        "additionalProperties": False
     },
-    "required": ["failure"],
-    "additionalProperties": False
+    "minItems": 1
 }
 
 # -------------------------------------------------------------------
