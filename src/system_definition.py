@@ -60,7 +60,7 @@ class SystemDefinition:
         :return: JSON string containing a list of persons at risk or raises an error if invalid JSON
         """
 
-        user_prompt = PERSONS_USER_PROMPT.format(system_description=json.dumps(system_description))
+        user_prompt = PERSONS_USER_PROMPT.format(system_description=system_description)
 
         try:
             response = self.client.generate_response_json(prompt=user_prompt,
@@ -150,7 +150,6 @@ class SystemDefinition:
         persons_at_risk_dict = json.loads(persons_at_risk)
 
         description_dict["people"] = persons_at_risk_dict["persons_at_risk"]
-
         #Iterative prompting: self critique loop
         for i in range(1):
             critique_feedback = self.criticize(description_dict, description)
@@ -164,4 +163,4 @@ class SystemDefinition:
                                                           system_message=json.dumps(FEW_SHOT_PROMPT_PARSING[0]),
                                                           schema=SYSTEM_DESCRIPTION_SCHEMA
                                                           )
-        return json.loads(description_dict, indent=2)
+        return description_dict
