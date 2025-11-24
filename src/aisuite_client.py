@@ -17,7 +17,7 @@ def check_json_validity(json_string: str, schema: dict):
     try:
         # 1. Parse the JSON string into a Python object
         data = json.loads(json_string)
-    
+
     except json.JSONDecodeError as e:
         # Handle cases where the string isn't even valid JSON
         raise
@@ -39,7 +39,7 @@ class AiSuiteClient:
 
     def __init__(self):
         self.client = ai.Client()
-        self.models = ["openai:gpt-4o-mini", "anthropic:claude-3-5-sonnet"]
+        self.models = ["openai:gpt-4o-mini", "anthropic:claude-3-5-sonnet", "google:gemini-1.5-pro"]
 
         try:
             from dotenv import load_dotenv

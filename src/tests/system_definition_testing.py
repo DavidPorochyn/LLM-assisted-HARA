@@ -1,7 +1,8 @@
 import src.aisuite_client
 from src.system_definition import SystemDefinition
-
-#TODO: Test generation with different options and write down results
+import json
+from datetime import datetime
+import os
 
 client = src.aisuite_client.AiSuiteClient()
 definition_tester = SystemDefinition(client)
@@ -15,11 +16,38 @@ system_descriptions = [
 ]
 
 
+models_to_test = [
+    #"openai:gpt-5-mini",
+    "anthropic:claude-sonnet-4-5",
+    #"google:gemini-2.5-flash"
+]
+
+results = []
+
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+outputs_dir = os.path.join(project_root, "outputs")
+os.makedirs(outputs_dir, exist_ok=True)
+output_path = os.path.join(outputs_dir, "step1_model_tests.json")
+
+
 for system_description in system_descriptions:
-    result = definition_tester.generate(system_description, False)
-    print(result)
-    feedback = input("Please provide feedback on the output: ")
-    result = definition_tester.improve(result, feedback)
-    print(result)
+    for model in models_to_test:
+        entry = {
+            "model": model,
+            "description": system_description,
+            "result": None,
+            "error": None
+        }
+        try:
+            result = definition_tester.generate(system_description, False, model)
+            entry["result"] = result
+        except Exception as e:
+
+            entry["error"] = str(e)
+        results.append(entry)
 
 
+with open(output_path, "w", encoding="utf-8") as f:
+    json.dump(results, f, ensure_ascii=False, indent=2)
+
+print(f"Saved {len(results)} results to {output_path}")
