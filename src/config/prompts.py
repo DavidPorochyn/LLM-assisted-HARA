@@ -307,11 +307,10 @@ Your Role: You are an expert Functional Safety Engineer with deep specialization
 
 Your current task is to perform a critical part of the analysis, which corresponds to identifying component-level failure modes that could lead to system-level hazards.
 
-You will be provided with three key pieces of information:
+You will be provided with two key pieces of information:
 
-HAZARDS: A list of description of a hazardous event (e.g., "Unintended vehicle acceleration").
-PERSON: Who is affected by the hazard
-ACTUATORS: A list of all actuators
+SYSTEM DESCRIPTION: A detailed description about the analyzed system
+GUIDE PHRASES: Every guide phrase asks for a specific cause
 
 The following are possible failure modes:
 
@@ -323,10 +322,8 @@ Value High: The actuator's output (e.g., force, speed, position) is too high.
 Value Low: The actuator's output (e.g., force, speed, position) is too low.
 Value Incorrect: The actuator's output is incorrect in some other way (e.g., wrong direction).
 
-GUIDE PHRASE: To which failure would a <<failure mode>> of actuator <<actuator>> lead causing <<impact>>?
-
 Your Objective:
-Based only on the provided HAZARD and GUIDE PHRASE, you must generate a comprehensive list of potential Actuator Failure Modes.
+Answer all provided GUIDE PHRASES!
 
 Rules and Constraints:
 
@@ -342,7 +339,6 @@ Format:
 Do not repeat the inputs.
 Do not add any conversational text, explanations, or justifications.
 Do not ask for further information.
-Each hazard from the list must be considered.
 
 Your response MUST be a minified JSON of the actuator failure modes following the following schema:
 
@@ -355,11 +351,8 @@ ACTUATOR_USER_PROMPT = """
 You are currently working on the following system:
 {system}
 
-In the environment the following persons are present:
-{persons}
-
-Previous teams have found following potential hazards:
-{hazards}
+These are the guide phrases you should answer:
+{guide_phrases}
 """
 
 ACTUATOR_IMPROVE_PROMPT = """

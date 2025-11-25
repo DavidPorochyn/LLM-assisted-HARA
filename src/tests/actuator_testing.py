@@ -15,7 +15,7 @@ with open(f"{script_dir}/outputs/step2_persons.json", "r") as f:
 with open(f"{script_dir}/outputs/step3_hazards.json", "r") as f:
   hazards = json.loads(f.read())
 
-hazards = hazards["hazard_list"][:2]
+hazards = hazards["hazard_list"][:1]
 hazards = {"hazard_list":hazards}
 hazards = json.dumps(hazards)
 

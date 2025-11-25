@@ -12,3 +12,6 @@
 
 # outputs folder
 outputs
+
+# python file for quick tests
+test.py

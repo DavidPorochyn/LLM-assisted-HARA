@@ -5,6 +5,8 @@ import json
 import threading
 import queue as q
 
+FAILURE_MODES = ["Provision Commission", "Provision Omission", "Timing Early", "Timing Late", "Value High", "Value Low", "Value Incorrect"]
+
 class FailureModeGenerator():
   def __init__(self, model, system_description, persons, hazards, physical_hazards) -> None:
     """Initializes an instance of Module 5 in the HARA analysis
@@ -15,25 +17,25 @@ class FailureModeGenerator():
         physical_hazards (str): A JSON string describing the hazards and which physical value leads to the hazard occuring. This is the output from module 4
     """
     self.model_output = None
-    self.system = system_description
+    self.system = json.loads(system_description)
     self.persons = persons
     self.hazards = json.loads(hazards)
     self.ai = ai.AiSuiteClient()
     self.model = model
 
     data = {"system": self.system, "persons": self.persons, "hazards": hazards}
-    self.full_prompt = ACTUATOR_USER_PROMPT.format(**data)
+    self.full_prompt = f"[Shortened for brevity] System Description: {system_description}"
 
-  def generate(self, batch_size) -> str:
+  def generate(self, max_batch_size) -> str:
     threads = []
     failures = q.Queue()
 
     n_hazards = len(self.hazards["hazard_list"])
-    if batch_size < 1:
-      batch_size = n_hazards
+    if max_batch_size < 1:
+      max_batch_size = n_hazards
 
-    for i in range(0, n_hazards, batch_size):
-      batch = self.hazards["hazard_list"][i:i+batch_size]
+    for i in range(0, n_hazards, max_batch_size):
+      batch = self.hazards["hazard_list"][i:i+max_batch_size]
       t = threading.Thread(target=self.__generate_batch, args=(batch,failures))
       t.start()
       threads.append(t)
@@ -51,8 +53,16 @@ class FailureModeGenerator():
     return self.output
 
   def __generate_batch(self, hazards_json, result_queue) -> None:
-    hazards = json.dumps(hazards_json)
-    data = {"system": self.system, "persons": self.persons, "hazards": hazards}
+    guide_phrases = []
+    for h in hazards_json:
+      for a in self.system["actuators"]:
+        for fm in FAILURE_MODES:
+          guide = f"To which failure would a {fm} of actuator {a} lead causing {json.dumps(h)}?"
+          guide_phrases.append(guide)
+
+    guide_phrases = "\n".join(guide_phrases)
+
+    data = {"system": self.system, "guide_phrases": guide_phrases}
     prompt = ACTUATOR_USER_PROMPT.format(**data)
     output = self.ai.generate_response_json(prompt, "openai:gpt-5-mini", 1, ACTUATOR_SYSTEM_PROMPT, FAILURE_LIST_SCHEMA)
     result_queue.put(output)
