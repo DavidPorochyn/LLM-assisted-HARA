@@ -33,6 +33,20 @@ def check_json_validity(json_string: str, schema: dict):
         # Handle cases where the JSON is valid, but the schema doesn't match
         raise
 
+def strip_markdown(raw_text: str) -> str:
+    """
+    Strips Markdown code block markers from a given text.
+
+    :param raw_text: The raw text possibly containing Markdown code block markers.
+
+    :return: Text without Markdown code block markers.
+    """
+    lines = raw_text.strip().splitlines()
+    if lines[0].startswith("```"):
+        lines = lines[1:]  # Remove first line
+    if lines[-1].strip() == "```":
+        lines = lines[:-1]  # Remove last line
+    return "\n".join(lines)
 
 class AiSuiteClient:
 
@@ -71,13 +85,8 @@ class AiSuiteClient:
         if "openai" in model.lower():
             raw_response = response.choices[0].message.content
         elif "anthropic" in model.lower():
-            raw_response = response.choices[0].message.content
-            lines = raw_response.strip().splitlines()
-            if lines[0].startswith("```"):
-                lines = lines[1:]  # Remove first line
-            if lines[-1].strip() == "```":
-                lines = lines[:-1]  # Remove last line
-            raw_response = "\n".join(lines)
+            raw_response_with_markdown = response.choices[0].message.content
+            raw_response = strip_markdown(raw_response_with_markdown)
         else:
             raw_response = response.choices[0].message.content
         return raw_response
@@ -119,13 +128,8 @@ class AiSuiteClient:
         if "openai" in model.lower():
             raw_response = response.choices[0].message.content
         elif "anthropic" in model.lower():
-            raw_response = response.choices[0].message.content
-            lines = raw_response.strip().splitlines()
-            if lines[0].startswith("```"):
-                lines = lines[1:]  # Remove first line
-            if lines[-1].strip() == "```":
-                lines = lines[:-1]  # Remove last line
-            raw_response = "\n".join(lines)
+            raw_response_with_markdown = response.choices[0].message.content
+            raw_response = strip_markdown(raw_response_with_markdown)
         else:
             raw_response = response.choices[0].message.content
         return check_json_validity(raw_response, schema)
