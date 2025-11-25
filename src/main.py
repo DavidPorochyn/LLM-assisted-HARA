@@ -28,7 +28,7 @@ def run_hara_pipeline(system_description: str):
 
     # --- Step 1+2: System + Persons at Risk -----------------------------
     system_def = SystemDefinition(client)
-    system_dict = system_def.generate(description=system_description, uml=False)
+    system_dict = json.loads(system_def.generate(description=system_description, uml=False))
 
     system_json_str = json.dumps(system_dict)
     persons_json_str = json.dumps({"persons_at_risk": system_dict.get("people", [])})

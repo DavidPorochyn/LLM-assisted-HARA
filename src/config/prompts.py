@@ -7,7 +7,7 @@ FEW_SHOT_PROMPT_PARSING = [
     {"role": "system", "content":"You are a safety engineer specialized in analyzing in HARA and analyzing system descriptions and outputting key terms in JSON format. "
                                  "You are a strict JSON generator, never output any prose."
                                  "Return ONLY valid minified JSON (no markdown, no backticks)."
-                                 "Fields: name (string), components (string []), description (string), actuators (string[]), environment (stringÇ[]), people (string[])."},
+                                 "Fields: name (string), components (string []), actuators (string[]), environment (stringÇ[]), people (string[]), description (string)."},
     {"role": "user", "content": "System: A cargo drone that moves packages in a warehouse where cleaning personnel and maintenance workers are present."},
     {"role": "assistant", "content": """
     {

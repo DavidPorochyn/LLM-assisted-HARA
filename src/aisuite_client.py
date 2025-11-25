@@ -17,7 +17,7 @@ def check_json_validity(json_string: str, schema: dict):
     try:
         # 1. Parse the JSON string into a Python object
         data = json.loads(json_string)
-    
+
     except json.JSONDecodeError as e:
         # Handle cases where the string isn't even valid JSON
         raise
@@ -33,13 +33,27 @@ def check_json_validity(json_string: str, schema: dict):
         # Handle cases where the JSON is valid, but the schema doesn't match
         raise
 
+def strip_markdown(raw_text: str) -> str:
+    """
+    Strips Markdown code block markers from a given text.
+
+    :param raw_text: The raw text possibly containing Markdown code block markers.
+
+    :return: Text without Markdown code block markers.
+    """
+    lines = raw_text.strip().splitlines()
+    if lines[0].startswith("```"):
+        lines = lines[1:]  # Remove first line
+    if lines[-1].strip() == "```":
+        lines = lines[:-1]  # Remove last line
+    return "\n".join(lines)
 
 class AiSuiteClient:
 
 
     def __init__(self):
         self.client = ai.Client()
-        self.models = ["openai:gpt-4o-mini", "anthropic:claude-3-5-sonnet"]
+        self.models = ["openai:gpt-4o-mini", "anthropic:claude-3-5-sonnet", "google:gemini-1.5-pro"]
 
         try:
             from dotenv import load_dotenv
@@ -68,7 +82,14 @@ class AiSuiteClient:
             messages=messages,
             temperature=temperature
         )
-        return response.choices[0].message.content
+        if "openai" in model.lower():
+            raw_response = response.choices[0].message.content
+        elif "anthropic" in model.lower():
+            raw_response_with_markdown = response.choices[0].message.content
+            raw_response = strip_markdown(raw_response_with_markdown)
+        else:
+            raw_response = response.choices[0].message.content
+        return raw_response
 
 
     def generate_response_json(self, prompt: str, model: str, temperature: float, system_message: str, schema: dict):
@@ -84,6 +105,7 @@ class AiSuiteClient:
         :return: The original json_string if valid, or raises an error if invalid.
         """
         raw_response = self.generate_response(prompt, model, temperature, system_message)
+
         return check_json_validity(raw_response, schema)
 
 
@@ -103,8 +125,13 @@ class AiSuiteClient:
             messages=messages,
             temperature=temperature
         )
-
-        raw_response = response.choices[0].message.content
+        if "openai" in model.lower():
+            raw_response = response.choices[0].message.content
+        elif "anthropic" in model.lower():
+            raw_response_with_markdown = response.choices[0].message.content
+            raw_response = strip_markdown(raw_response_with_markdown)
+        else:
+            raw_response = response.choices[0].message.content
         return check_json_validity(raw_response, schema)
 
 
