@@ -17,7 +17,7 @@ system_descriptions = [
 
 
 models_to_test = [
-    #"openai:gpt-5-mini",
+    "openai:gpt-5-mini",
     "anthropic:claude-sonnet-4-5",
     #"google:gemini-2.5-flash"
 ]
@@ -29,6 +29,16 @@ outputs_dir = os.path.join(project_root, "outputs")
 os.makedirs(outputs_dir, exist_ok=True)
 output_path = os.path.join(outputs_dir, "step1_model_tests.json")
 
+# If the output file already exists and contains a list, use it as the starting results
+if os.path.exists(output_path):
+    try:
+        with open(output_path, "r", encoding="utf-8") as f:
+            loaded = json.load(f)
+            if isinstance(loaded, list):
+                results = loaded
+    except Exception:
+        # If file is unreadable or not a list, keep results as the empty list
+        pass
 
 for system_description in system_descriptions:
     for model in models_to_test:

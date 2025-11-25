@@ -68,7 +68,19 @@ class AiSuiteClient:
             messages=messages,
             temperature=temperature
         )
-        return response.choices[0].message.content
+        if "openai" in model.lower():
+            raw_response = response.choices[0].message.content
+        elif "anthropic" in model.lower():
+            raw_response = response.choices[0].message.content
+            lines = raw_response.strip().splitlines()
+            if lines[0].startswith("```"):
+                lines = lines[1:]  # Remove first line
+            if lines[-1].strip() == "```":
+                lines = lines[:-1]  # Remove last line
+            raw_response = "\n".join(lines)
+        else:
+            raw_response = response.choices[0].message.content
+        return raw_response
 
 
     def generate_response_json(self, prompt: str, model: str, temperature: float, system_message: str, schema: dict):
@@ -84,6 +96,7 @@ class AiSuiteClient:
         :return: The original json_string if valid, or raises an error if invalid.
         """
         raw_response = self.generate_response(prompt, model, temperature, system_message)
+
         return check_json_validity(raw_response, schema)
 
 
@@ -103,8 +116,18 @@ class AiSuiteClient:
             messages=messages,
             temperature=temperature
         )
-
-        raw_response = response.choices[0].message.content
+        if "openai" in model.lower():
+            raw_response = response.choices[0].message.content
+        elif "anthropic" in model.lower():
+            raw_response = response.choices[0].message.content
+            lines = raw_response.strip().splitlines()
+            if lines[0].startswith("```"):
+                lines = lines[1:]  # Remove first line
+            if lines[-1].strip() == "```":
+                lines = lines[:-1]  # Remove last line
+            raw_response = "\n".join(lines)
+        else:
+            raw_response = response.choices[0].message.content
         return check_json_validity(raw_response, schema)
 
 
