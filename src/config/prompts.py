@@ -88,7 +88,7 @@ USER_PROMPT_PARSING_UML = """
 
 # Prompt templates for finding hazards in HARA analysis
 HAZARDS_SYSTEM_PROMPT="""
-    You are an expert safety engineer specialized in identifying system-level hazards for HARA analysis.
+    You are an expert {category_name} safety engineer specialized in identifying system-level hazards for HARA analysis.
     You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
 """
 
@@ -108,9 +108,10 @@ HAZARDS_USER_PROMPT="""
         - degraded function
         - interaction failures between components, humans, or the environment
     4. Consider hazards affecting the listed persons and any reasonably foreseeable others.
-    5. Include hazard types: electrical, mechanical, chemical, thermal, biological, and information.
+    5. **STRICTLY ONLY** consider the single hazard type: {category_name}.
     6. Ensure hazards are described at the system level (not causes or consequences).
-    7. Use the guide phrase ONLY for internal reasoning. It MUST NOT appear in the final output in any form:
+    7. For the value of the "hazard_category" key in the JSON output, **YOU MUST USE THE EXACT WORD: {category_name}** (e.g., if analyzing 'electrical', use only 'electrical').
+    8. Use the guide phrase ONLY for internal reasoning. It MUST NOT appear in the final output in any form:
         "How could the <<system>> harm a <<role>> through <<harm>>?"
 
     Strictly provide your answer in the following JSON format:
