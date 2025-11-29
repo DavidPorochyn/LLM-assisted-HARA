@@ -64,7 +64,7 @@ class FailureModeGenerator():
 
     data = {"system": self.system, "guide_phrases": guide_phrases}
     prompt = ACTUATOR_USER_PROMPT.format(**data)
-    output = self.ai.generate_response_json(prompt, "openai:gpt-5-mini", 1, ACTUATOR_SYSTEM_PROMPT, FAILURE_LIST_SCHEMA)
+    output = self.ai.generate_response_json(prompt, self.model, 1, ACTUATOR_SYSTEM_PROMPT, FAILURE_LIST_SCHEMA)
     result_queue.put(output)
 
   def improve(self, user_feedback:str) -> str:
