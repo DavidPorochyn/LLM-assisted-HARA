@@ -58,5 +58,13 @@ class Hazards:
         }
         user_prompt = prompts.HAZARDS_IMPROVE_USER_PROMPT.format(**data)
         improved_output = self.ai.generate_response(user_prompt, "openai:gpt-5-mini", 1, prompts.HAZARDS_IMPROVE_SYSTEM_PROMPT)
-        self.output = improved_output
+        try: 
+            valid_json_string = ai.check_json_validity(improved_output, schemas.HAZARD_LIST_SCHEMA)
+            self.output = valid_json_string
+        
+        except Exception as e: 
+            print("--- IMPROVEMENT FAILED VALIDATION ---")
+            print(f"Error: {e}")
+            print("Keeping previous output due to validation failure.")
+        
         return improved_output
