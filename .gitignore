@@ -6,3 +6,6 @@
 
 # For python console
 *__pycache__
+
+# vscode config
+.vscode
