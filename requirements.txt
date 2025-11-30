@@ -6,3 +6,4 @@ mistralai
 cohere 
 python-dotenv
 jsonschema
+streamlit
