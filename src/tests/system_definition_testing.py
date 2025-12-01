@@ -17,9 +17,9 @@ system_descriptions = [
 
 
 models_to_test = [
-    "openai:gpt-5-mini",
-    "anthropic:claude-sonnet-4-5",
-    #"google:gemini-2.5-flash"
+    #"openai:gpt-5-mini",
+    #"anthropic:claude-sonnet-4-5",
+    "google:gemini-2.5-flash"
 ]
 
 results = []

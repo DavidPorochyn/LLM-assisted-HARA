@@ -40,7 +40,8 @@ client =AiSuiteClient()
 
 
 for key in ["system_desc", "system_json", "persons_json",
-            "hazards_json", "physical_json", "failures_json"]:
+            "hazards_json", "physical_json", "failures_json",
+            "system_feedback", "hazards_feedback", "physical_feedback", "failures_feedback"]:
     st.session_state.setdefault(key, "")
 
 
@@ -93,6 +94,49 @@ with tabs[0]:
             if st.session_state.persons_json:
                 save_output("step2_persons", st.session_state.persons_json)
 
+    #-------------------------------------
+
+    # Improvement step
+    st.subheader("Improve System Definition")
+
+    st.session_state.system_feedback = st.text_area(
+        "Feedback for improvement (optional)",
+        value=st.session_state.system_feedback,
+        height=120,
+        placeholder="E.g. Add missing components, clarify environment, expand people list..."
+    )
+
+    col_improve_a, col_improve_b = st.columns([1,1])
+    with col_improve_a:
+        if st.button("Improve System"):
+            previous = st.session_state.system_json.strip()
+            feedback = st.session_state.system_feedback.strip()
+            if not previous:
+                st.warning("Generate the system first before improving.")
+            elif not feedback:
+                st.warning("Enter feedback or leave section unused to skip.")
+            else:
+                with st.spinner("Improving system description..."):
+                    sd = SystemDefinition(client)
+                    improved_raw = sd.improve(previous_output=previous, feedback=feedback, model=DEFAULT_MODEL)
+
+                if isinstance(improved_raw, str):
+                    try:
+                        improved_dict = json.loads(improved_raw)
+                    except Exception:
+                        st.error("Improvement step returned invalid JSON; keeping previous version.")
+                        improved_dict = None
+                else:
+                    improved_dict = improved_raw
+
+                if improved_dict:
+                    st.session_state.system_json = json.dumps(improved_dict, indent=2)
+
+                    if isinstance(improved_dict, dict) and "people" in improved_dict:
+                        st.session_state.persons_json = json.dumps({"persons_at_risk": improved_dict.get("people", [])}, indent=2)
+                    st.success("System improved.")
+                    st.rerun()
+
     st.subheader("System JSON")
     st.session_state.system_json = st.text_area(
         "System JSON",
@@ -100,12 +144,6 @@ with tabs[0]:
         height=300,
     )
 
-    st.subheader("Persons-at-Risk JSON")
-    st.session_state.persons_json = st.text_area(
-        "Persons JSON",
-        value=pretty_json(st.session_state.persons_json),
-        height=200,
-    )
 #-------------------------------------
 
 
@@ -134,6 +172,38 @@ with tabs[1]:
             if st.session_state.hazards_json:
                 save_output("step3_hazards", st.session_state.hazards_json)
 
+    # Optional improvement step for Hazards
+    st.subheader("Improve Hazards")
+    st.session_state.hazards_feedback = st.text_area(
+        "Feedback for hazards (optional)",
+        value=st.session_state.hazards_feedback,
+        height=120,
+        placeholder="E.g. Add missing hazard category, clarify descriptions, remove duplicates..."
+    )
+
+    col_hz_a, col_hz_b = st.columns([1,1])
+    with col_hz_a:
+        if st.button("Improve Hazards"):
+            prev = (st.session_state.hazards_json or "").strip()
+            fb = (st.session_state.hazards_feedback or "").strip()
+            if not prev:
+                st.warning("Generate hazards first before improving.")
+            elif not fb:
+                st.warning("Enter feedback or leave section unused to skip.")
+            else:
+                with st.spinner("Improving hazards..."):
+                    hz = Hazards(
+                        st.session_state.system_json,
+                        st.session_state.persons_json,
+                    )
+                    # Set previous output for improve to work as expected
+                    hz.output = prev
+                    improved = hz.improve(user_feedback=fb)
+                # improved is a JSON string per Hazards.improve
+                st.session_state.hazards_json = pretty_json(improved)
+                st.success("Hazards improved.")
+                st.rerun()
+
     st.subheader("Hazards Output (editable)")
     st.session_state.hazards_json = st.text_area(
         "Hazards",
@@ -141,9 +211,7 @@ with tabs[1]:
         height=300,)
 
 
-
 #-----------------------------------------------------------------
-
 
 
 with tabs[2]:
@@ -152,7 +220,7 @@ with tabs[2]:
 
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("Run Step 4"):
+        if st.button("Run Step 4 (Generate Physical Impacts)"):
             if not st.session_state.hazards_json:
                 st.warning("Please generate hazards first.")
             else:
@@ -171,6 +239,37 @@ with tabs[2]:
             if st.session_state.physical_json:
                 save_output("step4_physical_impacts", st.session_state.physical_json)
 
+    # Optional improvement step for Physical Impacts
+    st.subheader("Improve Physical Impacts")
+    st.session_state.physical_feedback = st.text_area(
+        "Feedback for physical impacts (optional)",
+        value=st.session_state.physical_feedback,
+        height=120,
+        placeholder="E.g. Correct physical_value, adjust impact_class, add missing hazards..."
+    )
+
+    col_ph_a, col_ph_b = st.columns([1,1])
+    with col_ph_a:
+        if st.button("Improve Physical Impacts"):
+            prev = (st.session_state.physical_json or "").strip()
+            fb = (st.session_state.physical_feedback or "").strip()
+            if not prev:
+                st.warning("Generate physical impacts first before improving.")
+            elif not fb:
+                st.warning("Enter feedback or leave section unused to skip.")
+            else:
+                with st.spinner("Improving physical impacts..."):
+                    pm = PhysicalImpactIdentifier(
+                        system_description=st.session_state.system_json,
+                        persons=st.session_state.persons_json,
+                        hazards=st.session_state.hazards_json,
+                    )
+                    pm.output = prev
+                    improved = pm.improve(user_feedback=fb)
+                st.session_state.physical_json = pretty_json(improved)
+                st.success("Physical impacts improved.")
+                st.rerun()
+
     st.subheader("Physical Impacts")
     st.session_state.physical_json = st.text_area(
         "Physical Impacts JSON",
@@ -178,11 +277,7 @@ with tabs[2]:
         height=300,
     )
 
-#----------------------------------------------------------
-
-
-
-
+#-----------------------------------------------------------------
 
 with tabs[3]:
     st.header("Step 5: Actuator Failure Modes")
@@ -191,7 +286,7 @@ with tabs[3]:
     col1, col2 = st.columns(2)
 
     with col1:
-        if st.button("Run Step 5"):
+        if st.button("Run Step 5 (Generate Failure Modes)"):
             if not st.session_state.physical_json:
                 st.warning("Please complete previous steps first.")
             else:
@@ -211,6 +306,39 @@ with tabs[3]:
         if st.button("Save Failure Modes Output"):
             if st.session_state.failures_json:
                 save_output("step5_failure_modes", st.session_state.failures_json)
+
+    # Optional improvement step for Failure Modes
+    st.subheader("Improve Failure Modes")
+    st.session_state.failures_feedback = st.text_area(
+        "Feedback for failure modes (optional)",
+        value=st.session_state.failures_feedback,
+        height=120,
+        placeholder="E.g. Remove irrelevant modes, add missing actuators, fix failure_mode labels..."
+    )
+
+    col_fm_a, col_fm_b = st.columns([1,1])
+    with col_fm_a:
+        if st.button("Improve Failure Modes"):
+            prev = (st.session_state.failures_json or "").strip()
+            fb = (st.session_state.failures_feedback or "").strip()
+            if not prev:
+                st.warning("Generate failure modes first before improving.")
+            elif not fb:
+                st.warning("Enter feedback or leave section unused to skip.")
+            else:
+                with st.spinner("Improving failure modes..."):
+                    fm = FailureModeGenerator(
+                        model=DEFAULT_MODEL,
+                        system_description=st.session_state.system_json,
+                        persons=st.session_state.persons_json,
+                        hazards=st.session_state.hazards_json,
+                        physical_hazards=st.session_state.physical_json,
+                    )
+                    fm.output = prev
+                    improved = fm.improve(user_feedback=fb)
+                st.session_state.failures_json = pretty_json(improved)
+                st.success("Failure modes improved.")
+                st.rerun()
 
     st.subheader("Failure Modes")
     st.session_state.failures_json = st.text_area(
