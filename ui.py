@@ -298,7 +298,7 @@ with tabs[3]:
                         hazards=st.session_state.hazards_json,
                         physical_hazards=st.session_state.physical_json,
                     )
-                    out = fm.generate(-1)   # ALWAYS full batch
+                    out = fm.generate(5)   # ALWAYS full batch
                 st.session_state.failures_json = out
                 st.success("Failure modes generated!")
 

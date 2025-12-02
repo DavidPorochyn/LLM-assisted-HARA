@@ -26,6 +26,11 @@ class FailureModeGenerator():
     data = {"system": self.system, "persons": self.persons, "hazards": hazards}
     self.full_prompt = f"[Shortened for brevity] System Description: {system_description}"
 
+    """Generates failure modes from the hazards
+
+      Args:
+          max_batch_size (int): Specifies how many hazards will maximally be processed per thread
+    """
   def generate(self, max_batch_size) -> str:
     threads = []
     failures = q.Queue()
