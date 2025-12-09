@@ -7,3 +7,5 @@ cohere
 python-dotenv
 jsonschema
 streamlit
+numpy
+scikit-learn
