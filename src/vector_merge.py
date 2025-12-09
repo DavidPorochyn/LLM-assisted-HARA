@@ -1,9 +1,6 @@
-import openai as _openAi
-import numpy as _np
-import sentence_transformers as _st
-import torch as _t
-import logging as _logging
-from sklearn.preprocessing import normalize as _normalize
+from openai import OpenAI
+import numpy as np
+from sklearn.metrics.pairwise import cosine_similarity
 
 class VectorMerger:
     def __init__(self) -> None:
@@ -11,117 +8,72 @@ class VectorMerger:
             from dotenv import load_dotenv
             _ = load_dotenv()
         except Exception as e:
-            print("python-dotenv not installed or .env not found.")
-        
-        self.client = _openAi.OpenAI()
-        
-        # Initialize Hardware Acceleration for Cross Encoder
-        self.device = "cuda" if _t.cuda.is_available() else "mps" if _t.backends.mps.is_available() else "cpu"
-        _logging.info(f"VectorMerger initialized on device: {self.device}")
-        
-        # Load the "Logic Checker" model
-        # stsb-roberta-base is excellent at detecting semantic contradiction
-        self.cross_encoder = _st.CrossEncoder('cross-encoder/stsb-roberta-base', device=self.device)
+            print("python-dotenv not installed or ..env not found.")
+        self.client = OpenAI()
     
-    def __create_rough_embeddings(self, inputs: list[str]) -> list[list[float]]:
-        # Using text-embedding-3-large as requested
+    def __create_embeddings(self, inputs:list[str]) -> list[list[float]]:
         response = self.client.embeddings.create(
-            model="text-embedding-3-large",
+            model="text-embedding-3-small",
             input=inputs
         )
         vectors = [e.embedding for e in response.data]
         return vectors
 
-    def __embeddings_to_matrix(self, embeddings: list[list[float]]) -> _np.ndarray:
-        # Crucial: Normalize embeddings so Dot Product == Cosine Similarity
-        matrix = _np.array(embeddings)
-        return _normalize(matrix, axis=1, norm='l2')
+    def __embeddings_to_matrix(self, embeddigns:list[list[float]]):
+        return np.array(embeddigns)
 
-    def __cross_check(self, text_a: str, text_b: str, threshold: float) -> bool:
-        """
-        Returns True if the two texts are logically consistent synonyms.
-        """
-        # CrossEncoder expects a list of pairs
-        score = self.cross_encoder.predict([(text_a, text_b)])[0]
-        return score >= threshold
+    def __clustering(self, embeddings, threshold=0.95):
+        """Returns a list of clusters, where each cluster is a list of indices.
+        The first index in each sub-list is the Representative.
 
-    def __clustering(self, embeddings: _np.ndarray, texts: list[str], threshold: float = 0.95, logic_threshold: float = 0.5):
+        Args:
+            embeddings N x D numpy Array: The embeddings must be normalized, N number of embeddings, D embedding dimension
+            threshold (float, optional): The threshold to determine . Defaults to 0.95 (very conservative).
         """
-        Advanced Clustering:
-        1. Filter: Find all clusters with high Cosine Similarity.
-        2. Verify: Check the top candidates with CrossEncoder to ensure logic/negation holds.
-        """
+
         n_rows = embeddings.shape[0]
 
-        # Clusters stores indices: [[0, 1], [2], [3, 4]]
         clusters = []
-        cluster_leaders_vecs = []
-        cluster_leaders_indices = []
+        cluster_leaders = []
 
         for i in range(n_rows):
             current_vec = embeddings[i]
-            current_text = texts[i]
-            
+
             matched = False
 
-            if cluster_leaders_vecs:
-                # 1. Vectorized Operation: Compare against ALL leaders at once
-                leaders_matrix = _np.array(cluster_leaders_vecs)
-                sims = _np.dot(leaders_matrix, current_vec)
-                
-                # 2. Find all potential candidates above threshold
-                # returns tuple (array([idx1, idx2]),)
-                candidate_indices = _np.where(sims >= threshold)[0]
-                
-                if len(candidate_indices) > 0:
-                    # Sort candidates by similarity (highest/best first)
-                    # candidate_indices is an array of indices into 'clusters'
-                    sorted_candidates = candidate_indices[_np.argsort(sims[candidate_indices])[::-1]]
+            if cluster_leaders:
+                leaders_matrix = np.array(cluster_leaders)
+                sims = np.dot(leaders_matrix, current_vec)
 
-                    # 3. Iterate through candidates and verify LOGIC
-                    for cluster_idx in sorted_candidates:
-                        leader_original_idx = cluster_leaders_indices[cluster_idx]
-                        leader_text = texts[leader_original_idx]
-                        
-                        # --- THE LOGIC GATE ---
-                        # "Are 'Car is red' and 'Car is not red' actually the same?"
-                        if self.__cross_check(leader_text, current_text, logic_threshold):
-                            clusters[cluster_idx].append(i)
-                            matched = True
-                            break # Found a valid home, stop searching
+                best_match_idx = np.argmax(sims)
+                best_sim = sims[best_match_idx]
+
+                if best_sim >= threshold:
+                    clusters[best_match_idx].append(i)
+                    matched = True
             
             if not matched:
-                # Create new cluster
                 clusters.append([i])
-                cluster_leaders_vecs.append(current_vec)
-                cluster_leaders_indices.append(i)
+                cluster_leaders.append(current_vec)
         
         return clusters
-
-    def merge(self, input: list[str], threshold: float = 0.90, logic_threshold: float = 0.5) -> list[str]:
-        """Merges semantically similar statements using a 2-stage (Bi-Encoder + Cross-Encoder) approach.
+    
+    def merge(self, input:list[str], threshold:float) -> list[str]:
+        """Merges semantically similar statements
 
         Args:
             input (list[str]): list of statements to merge
-            threshold (float): Cosine similarity threshold (Fast Pass). Lowered to 0.90 to catch synonyms.
-            logic_threshold (float): Logic consistency threshold (Slow Pass). 0.25 is usually good for stsb-roberta.
+            threshold (float): similarity; between [0,1] (technically cosine similarity score)
 
         Returns:
-            list[str]: the merged statements (representatives)
+            list[str]: the merged statements
         """
-        if not input:
-            return []
-
-        embeddings = self.__create_rough_embeddings(input)
+        embeddings = self.__create_embeddings(input)
         embeddM = self.__embeddings_to_matrix(embeddings)
-        
-        # Pass texts to clustering for the verification step
-        clusters = self.__clustering(embeddM, input, threshold, logic_threshold)
+        clusters = self.__clustering(embeddM)
 
         merged = []
         for cluster in clusters:
-            # The representative is the first item in the cluster
-            leader_idx = cluster[0]
-            merged.append(input[leader_idx])
-            
+            leader = cluster[0]
+            merged.append(input[leader])
         return merged

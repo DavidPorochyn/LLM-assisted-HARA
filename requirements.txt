@@ -9,5 +9,3 @@ jsonschema
 streamlit
 numpy
 scikit-learn
-sentence_transformers
-torch
