@@ -119,7 +119,7 @@ FAILURE_LIST_SCHEMA = {
             "failure_description": {"type": "string"},
             "failure_mode" : {"type": "string"}
         },
-        "required": ["actuator", "hazard", "failure_description"],
+        "required": ["actuator", "hazard", "failure_description", "failure_mode"],
         "additionalProperties": False
     },
     "minItems": 1
@@ -147,3 +147,13 @@ PHYSICAL_HAZARDS_SCHEMA = {
     "required": ["physical_hazards"]
 }
 
+# -------------------------------------------------------------------
+# Output schema for a single step of vector merging
+# -------------------------------------------------------------------
+VECTOR_MERGE_SCHEMA = {
+   "type" : "array",
+   "items": {
+       "type":"string"
+   },
+    "minItems":1
+}

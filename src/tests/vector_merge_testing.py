@@ -1,6 +1,6 @@
 import src.vector_merge as vm
 
-merger = vm.VectorMerger()
+merger = vm.VectorMerger("openai:gpt-5-mini")
 
 str = [
     "The car is red",
@@ -13,6 +13,6 @@ str = [
     "The car is not red"
 ]
 
-merged = merger.merge(str, threshold=0.85)
+merged = merger.merge(str, threshold=0.6)
 
 print("\n".join(merged))

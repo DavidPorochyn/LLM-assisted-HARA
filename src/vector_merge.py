@@ -1,18 +1,25 @@
-from openai import OpenAI
-import numpy as np
-from sklearn.metrics.pairwise import cosine_similarity
+from openai import OpenAI as _OpenAi
+import numpy as _np
+from src.aisuite_client import AiSuiteClient as _AiSuiteClient
+from src.config.prompts import VECTOR_MERGE_SYSTEM_PROMPT
+from src.config.JSON_schemas import VECTOR_MERGE_SCHEMA
+import json as _json
+import queue as _q
+import threading as _t
 
 class VectorMerger:
-    def __init__(self) -> None:
+    def __init__(self, model) -> None:
         try:
             from dotenv import load_dotenv
             _ = load_dotenv()
         except Exception as e:
             print("python-dotenv not installed or ..env not found.")
-        self.client = OpenAI()
+        self.embedd_client = _OpenAi()
+        self.client = _AiSuiteClient()
+        self.model = model
     
     def __create_embeddings(self, inputs:list[str]) -> list[list[float]]:
-        response = self.client.embeddings.create(
+        response = self.embedd_client.embeddings.create(
             model="text-embedding-3-small",
             input=inputs
         )
@@ -20,9 +27,9 @@ class VectorMerger:
         return vectors
 
     def __embeddings_to_matrix(self, embeddigns:list[list[float]]):
-        return np.array(embeddigns)
+        return _np.array(embeddigns)
 
-    def __clustering(self, embeddings, threshold=0.95):
+    def __clustering(self, embeddings, threshold=0.95) -> list[list[int]]:
         """Returns a list of clusters, where each cluster is a list of indices.
         The first index in each sub-list is the Representative.
 
@@ -42,10 +49,10 @@ class VectorMerger:
             matched = False
 
             if cluster_leaders:
-                leaders_matrix = np.array(cluster_leaders)
-                sims = np.dot(leaders_matrix, current_vec)
+                leaders_matrix = _np.array(cluster_leaders)
+                sims = _np.dot(leaders_matrix, current_vec)
 
-                best_match_idx = np.argmax(sims)
+                best_match_idx = _np.argmax(sims)
                 best_sim = sims[best_match_idx]
 
                 if best_sim >= threshold:
@@ -58,7 +65,13 @@ class VectorMerger:
         
         return clusters
     
-    def merge(self, input:list[str], threshold:float) -> list[str]:
+    def __merge_similar(self, cluster:list[str], queue:_q.Queue):
+        prompt = "[\"" + "\",\"".join(cluster) + "\"]"
+        res = self.client.generate_response_json(prompt, self.model, 1, VECTOR_MERGE_SYSTEM_PROMPT, VECTOR_MERGE_SCHEMA)
+        res = _json.loads(res)
+        queue.put(list(res))
+    
+    def merge(self, input:list[str], threshold:float=0.85) -> list[str]:
         """Merges semantically similar statements
 
         Args:
@@ -70,10 +83,23 @@ class VectorMerger:
         """
         embeddings = self.__create_embeddings(input)
         embeddM = self.__embeddings_to_matrix(embeddings)
-        clusters = self.__clustering(embeddM)
+        clusters = self.__clustering(embeddM, threshold)
 
-        merged = []
+        threads = []
+        reduced_clusters = _q.Queue()
         for cluster in clusters:
-            leader = cluster[0]
-            merged.append(input[leader])
+            similar = [input[i] for i in cluster]
+            t = _t.Thread(target=self.__merge_similar, args=(similar, reduced_clusters))
+            t.start()
+            threads.append(t)
+        
+        for t in threads:
+            t.join()
+        
+        merged = []
+        while not reduced_clusters.empty():
+            merged.extend(reduced_clusters.get())
+        
         return merged
+
+

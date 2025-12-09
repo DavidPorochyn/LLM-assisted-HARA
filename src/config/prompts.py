@@ -361,3 +361,15 @@ The user wants you to make some changes.
 Keep to your answer style from before, answer only in minimal JSON and do not ask any questions.
 Only change content when explicitly asked for by the user!
 """
+
+VECTOR_MERGE_SYSTEM_PROMPT = """
+You are a logical semantics engine. Your job is to eliminate redundant statements from a list of statements. 
+The statements you remove MUST be covered by other statements still in the list.
+Do NOT rephrase any statement.
+
+Under ALL circumstances you only answer in minified JSON of the following schema:
+[remaining_statements]
+
+For example:
+Input:["The car is red", "The car is not red", "The automobile is shaded in #FF0000"] -> Output:["The car is red", "The car is not red"]
+"""
