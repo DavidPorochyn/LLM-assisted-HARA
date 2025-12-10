@@ -147,6 +147,33 @@ PHYSICAL_HAZARDS_SCHEMA = {
     "required": ["physical_hazards"]
 }
 
+#--------------------------------------------------------------------
+# Schema for ASIL determination
+#--------------------------------------------------------------------
+
+ASIL_DETERMINATION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "asil_assessment": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "hazard_description": {"type": "string"},
+                    "severity": {"type": "string", "enum": ["S0", "S1", "S2", "S3"]},
+                    "exposure": {"type": "string", "enum": ["E0", "E1", "E2", "E3", "E4"]},
+                    "controllability": {"type": "string", "enum": ["C0", "C1", "C2", "C3"]},
+                    "asil": {"type": "string", "enum": ["QM", "A", "B", "C", "D"]},
+                    "reasoning": {"type": "string"}
+                },
+                "required": ["hazard_description", "severity", "exposure", "controllability", "asil", "reasoning"],
+                "additionalProperties": False
+            }
+        }
+    },
+    "required": ["asil_assessment"],
+    "additionalProperties": False
+}
 # -------------------------------------------------------------------
 # Output schema for a single step of vector merging
 # -------------------------------------------------------------------

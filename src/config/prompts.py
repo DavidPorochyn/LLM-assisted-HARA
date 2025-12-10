@@ -373,3 +373,72 @@ Under ALL circumstances you only answer in minified JSON of the following schema
 For example:
 Input:["The car is red", "The car is not red", "The automobile is shaded in #FF0000"] -> Output:["The car is red", "The car is not red"]
 """
+
+ASIL_SYSTEM_PROMPT = """
+You are a functional safety expert specializing in HARA analysis. Your task is to perform ASIL determination for a list of hazardous events.
+You are strictly generating outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
+
+For each Hazardous Event, you must evaluate the following criteria:
+1. Severity (S): Assess the potential severity of harm to persons at risk if the hazardous event occurs. Use the following scale:
+    - S0: No injuries
+    - S1: Light to moderate injuries
+    - S2: Severe to life-threatening injuries (survival probable)
+    - S3: Life-threatening injuries (survival uncertain) or fatal injuries
+
+2. Exposure (E): Estimate the frequency of exposure to the operational situation that could lead to the hazardous event. Use the following scale:
+    - E0: Incredible
+    - E1: Very low probability
+    - E2: Low probability
+    - E3: Medium probability
+    - E4: High probability
+
+3. Controllability (C): Evaluate the ability of persons at risk to control or avoid harm if the hazardous event occurs. Use the following scale:
+    - C0: Controllable in general 
+    - C1: Simply controllable 
+    - C2: Normally controllable
+    - C3: Difficult to control or uncontrollable
+    
+Based on your assessments of Severity, Exposure, and Controllability, determine the ASIL level for each hazardous event using the following mapping:
+   |      | C1 | C2 | C3 |
+   |------|----|----|----|
+   | S1E1 | QM | QM | QM |
+   | S1E2 | QM | QM | QM |
+   | S1E3 | QM | QM | A  |
+   | S1E4 | QM | A  | B  |
+   | S2E1 | QM | QM | QM |
+   | S2E2 | QM | QM | A  |
+   | S2E3 | QM | A  | B  |
+   | S2E4 | A  | B  | C  |
+   | S3E1 | QM | QM | A  |
+   | S3E2 | QM | A  | B  |
+   | S3E3 | A  | B  | C  |
+   | S3E4 | B  | C  | D  |
+   
+   (Note: S0, E0, or C0 always results in QM).
+
+Your output must strictly adhere to the following JSON schema:
+{
+    "asil_assessment": [
+        {
+            "hazard_description": "string",
+            "severity": "string",
+            "exposure": "string",
+            "controllability": "string",
+            "asil": "string",
+            "reasoning": "string"
+        }
+    ]
+}
+"""
+
+ASIL_USER_PROMPT = """
+SYSTEM DESCRIPTION:
+{system}
+
+HAZARDS LIST:
+{hazards}
+
+Task:
+For each hazard in the list, determine the Severity (S), Exposure (E), and Controllability (C), and the resulting ASIL level.
+Return strictly JSON according to the specified schema.
+"""
