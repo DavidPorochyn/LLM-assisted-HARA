@@ -442,3 +442,77 @@ Task:
 For each hazard in the list, determine the Severity (S), Exposure (E), and Controllability (C), and the resulting ASIL level.
 Return strictly JSON according to the specified schema.
 """
+
+#---------------------------------------------------------------------------------------------------------------------------------------
+# Safety Goals Prompt
+
+SAFETY_GOALS_SYSTEM_PROMPT = """
+    You are an expert Functional Safety Engineer specialized in defining Safety Goals.
+    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
+"""
+
+SAFETY_GOALS_USER_PROMPT = """
+    SYSTEM DESCRIPTION:
+    {system}
+
+    IDENTIFIED HAZARDS:
+    {hazards}
+
+    REASONING PROCESS:
+    1. Review the list of identified hazards.
+    2. For each hazard, derive exactly one Safety Goal.
+    3. The Safety Goal must be the **logical negation** of the hazardous behavior described in the "description" field.
+    4. Use requirement phrasing (e.g., "The system must prevent...", "The system must ensure...").
+    5. Do not invent new hazards; strictly process the input list.
+    6. Copy the original hazard object exactly into the "hazard" field of the output structure.
+
+    Strictly provide your answer in the following JSON format:
+    {{
+        "safety_goals": [
+            {{
+                "hazard": {{
+                    "description": string, 
+                    "person_affected": string, 
+                    "hazard_category": string
+                }}, 
+                "goal_description": string
+            }}
+        ]
+    }}
+"""
+
+SAFETY_GOALS_IMPROVE_SYSTEM_PROMPT = """
+    You are an assistant improving Safety Goals based on reviewer feedback.
+    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
+"""
+
+SAFETY_GOALS_IMPROVE_USER_PROMPT = """
+    Here are the current Safety Goals:
+    {previous_output}
+
+    Here is the system description:
+    {system}
+
+    Here are the original hazards (reference only):
+    {hazards}
+
+    Here is the user’s feedback:
+    {feedback}
+
+    Please improve the 'goal_description' fields accordingly. 
+    Ensure the 'hazard' objects inside remain unchanged and strictly match the original data.
+
+    Strictly provide your answer in the following JSON format:
+    {{
+        "safety_goals": [
+            {{
+                "hazard": {{
+                    "description": string, 
+                    "person_affected": string, 
+                    "hazard_category": string
+                }}, 
+                "goal_description": string
+            }}
+        ]
+    }}
+"""
