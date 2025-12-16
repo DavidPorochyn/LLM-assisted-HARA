@@ -1,5 +1,5 @@
-import aisuite_client as _ai
-import vector_merge as _vm
+import src.aisuite_client as _ai
+import src.vector_merge as _vm
 import json
 import queue
 import threading
@@ -64,21 +64,21 @@ class SafetyRequirementsGenerator():
         hazard_map = {}
 
         for g in self.safety_goals_list:
-            hazard_key = g["hazard"]
-            if hazard_map[hazard_key]:
+            hazard_key = json.dumps(g["hazard"])
+            if hazard_key in hazard_map:
                 hazard_map[hazard_key][0].append(g)
             else:
                 hazard_map[hazard_key] = ([g], [])
         
         for f in self.actuator_failures_list:
-            hazard_key = f["hazard"]
-            if hazard_map[hazard_key]:
+            hazard_key = json.dumps(f["hazard"])
+            if hazard_key in hazard_map:
                 hazard_map[hazard_key][1].append(f)
         
         cluster = []
         
-        for _, v in hazard_map:
-            cluster.append(v)
+        for k in hazard_map:
+            cluster.append(hazard_map[k])
         
         return cluster
         

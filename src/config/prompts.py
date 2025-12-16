@@ -452,9 +452,9 @@ You are working on the following system:
 
 Under no circumstances reply with anything but minified JSON according to the following schema:
 # The technical requirement text (e.g., "The system shall...")
-# the parent Safety Goal from the input
+# the parent Safety Goal description from the input (just copy the description)
 # The system component responsible (e.g., "Brake Controller")
-[{"description": {"type": "string"}, "safety_goal": ..., "allocation": {"type": "string"}}]
+[{{"description": {{"type": "string"}}, "safety_goal": {{"type": "string"}}, "allocation": {{"type": "string"}}}}]
 """
 
 SAFETY_REQUIREMENTS_USER_PROMPT = """
