@@ -184,3 +184,57 @@ VECTOR_MERGE_SCHEMA = {
    },
     "minItems":1
 }
+
+SINGLE_SAFETY_GOAL_SCHEMA = {
+    "type" : "object",
+    "properties" : {
+        "hazard" : SINGLE_HAZARD_SCHEMA,
+        "goal_description" : {"type": "string"}
+    },
+    "required": ["hazard", "goal_description"],
+    "additionalProperties": False
+}
+
+SAFETY_GOALS_LIST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "safety_goals": {
+            "type": "array",
+            "items": SINGLE_SAFETY_GOAL_SCHEMA,
+            "minItems": 1
+        }
+    },
+    "required": ["safety_goals"],
+    "additionalProperties": False
+}
+
+# -------------------------------------------------------------------
+# Re-usable definition for a single Safety Requirement
+# derived from a Safety Goal.
+# -------------------------------------------------------------------
+SINGLE_SAFETY_REQUIREMENT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "description": {"type": "string"},    # The technical requirement text (e.g., "The system shall...")
+        "safety_goal": SINGLE_SAFETY_GOAL_SCHEMA,# the parent Safety Goal 
+        "allocation": {"type": "string"},     # The system component responsible (e.g., "Brake Controller")
+    },
+    "required": ["description", "safety_goal_ref", "allocation"],
+    "additionalProperties": False
+}
+
+# -------------------------------------------------------------------
+# Schema for the final output: {"safety_requirements": [...]}
+# -------------------------------------------------------------------
+SAFETY_REQUIREMENTS_LIST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "safety_requirements": {
+            "type": "array",
+            "items": SINGLE_SAFETY_REQUIREMENT_SCHEMA,
+            "minItems": 1
+        }
+    },
+    "required": ["safety_requirements"],
+    "additionalProperties": False
+}

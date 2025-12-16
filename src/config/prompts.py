@@ -442,3 +442,25 @@ Task:
 For each hazard in the list, determine the Severity (S), Exposure (E), and Controllability (C), and the resulting ASIL level.
 Return strictly JSON according to the specified schema.
 """
+
+SAFETY_REQUIREMENTS_SYSTEM_PROMPT = """
+You are an expert safety engineer. Your job is to formulate safety requirements based on provided safety goals and actuator failure modes.
+You are working on the following system:
+-----------------------------------------
+{system}
+-----------------------------------------
+
+Under no circumstances reply with anything but minified JSON according to the following schema:
+# The technical requirement text (e.g., "The system shall...")
+# the parent Safety Goal from the input
+# The system component responsible (e.g., "Brake Controller")
+[{"description": {"type": "string"}, "safety_goal": ..., "allocation": {"type": "string"}}]
+"""
+
+SAFETY_REQUIREMENTS_USER_PROMPT = """
+    HAZARD: {hazard}
+
+    SAFETY GOALS: {goals} 
+
+    ACTUATOR FAILURE: {failures}
+"""

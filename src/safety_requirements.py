@@ -1,19 +1,84 @@
 import aisuite_client as _ai
 import vector_merge as _vm
 import json
+import queue
+import threading
+from src.config.prompts import SAFETY_REQUIREMENTS_USER_PROMPT, SAFETY_REQUIREMENTS_SYSTEM_PROMPT
+from src.config.JSON_schemas import SAFETY_REQUIREMENTS_LIST_SCHEMA
 
 class SafetyRequirementsGenerator():
-    def __init__(self, model:str, safety_goals, actuator_failures) -> None:
+    def __init__(self, model:str, system_description, safety_goals, actuator_failures) -> None:
         self.model = model
-        self.safety_goals_list = json.loads(safety_goals)
-        self.actuator_failures_list = json.loads(actuator_failures)
+        self.system_description = system_description
+        self.safety_goals_list = json.loads(safety_goals)["safety_goals"]
+        self.actuator_failures_list = json.loads(actuator_failures)["failure"]
+        self.ai = _ai.AiSuiteClient()
     
     def generate(self) -> str:
-        fg_map = self.__match_failures_goals()
-        return ""
+        goal_failure_clusters = self.__match_failures_goals()
+        
+        data = {"system":self.system_description}
+        system_prompt = SAFETY_REQUIREMENTS_SYSTEM_PROMPT.format(**data)
+
+        threads = []
+        q = queue.Queue()
+        for c in goal_failure_clusters:
+            t = threading.Thread(target=self.__generate_requirement, args=(system_prompt, c, q))
+            t.start()
+            threads.append(t)
+        
+        for t in threads:
+            t.join()
+        
+        r = []
+        while not q.empty():
+            r.extend(json.loads(q.get()))
+
+        output = {"safety_requirements":r}
+        return json.dumps(output)
 
     def improve(self) -> str:
         return ""
+    
+    def __generate_requirement(self, system_prompt, cluster, requirement_queue:queue.Queue):
+        hazard = cluster[0][0]["hazard"]
 
-    def __match_failures_goals(self) -> list[tuple[list[int],list[int]]]:
-        return []
+        reduced_goals = []
+        for g in cluster[0]:
+            reduced_goals.append(f'"{[g["goal_description"]]}”')
+        goals_str = "[" + ",".join(reduced_goals) + "]"
+        
+        reduced_failures = []
+        for f in cluster[1]:
+            reduced_failures.append(f'{{"actuator":"{f["actuator"]}", "failure_description":"{f["failure_description"]}", "failure_mode":"{f["failure_mode"]}"}}')
+        failure_str = "[" + ",".join(reduced_failures) + "]"
+
+        data = {"hazard":json.dumps(hazard), "goals":goals_str, "failures":failure_str}
+        user_prompt = SAFETY_REQUIREMENTS_USER_PROMPT.format(**data)
+
+        ret = self.ai.generate_response_json(user_prompt, self.model, 1.0, system_prompt, SAFETY_REQUIREMENTS_LIST_SCHEMA)
+        requirement_queue.put(ret)
+
+
+    def __match_failures_goals(self) -> list[tuple[list,list]]:
+        hazard_map = {}
+
+        for g in self.safety_goals_list:
+            hazard_key = g["hazard"]
+            if hazard_map[hazard_key]:
+                hazard_map[hazard_key][0].append(g)
+            else:
+                hazard_map[hazard_key] = ([g], [])
+        
+        for f in self.actuator_failures_list:
+            hazard_key = f["hazard"]
+            if hazard_map[hazard_key]:
+                hazard_map[hazard_key][1].append(f)
+        
+        cluster = []
+        
+        for _, v in hazard_map:
+            cluster.append(v)
+        
+        return cluster
+        
