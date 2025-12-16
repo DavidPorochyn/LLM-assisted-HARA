@@ -191,7 +191,7 @@ SINGLE_SAFETY_GOAL_SCHEMA = {
         "hazard" : SINGLE_HAZARD_SCHEMA,
         "goal_description" : {"type": "string"}
     },
-    "required": ["hazard", "safety_goal", "hazard_category"],
+    "required": ["hazard", "goal_description"],
     "additionalProperties": False
 }
 
