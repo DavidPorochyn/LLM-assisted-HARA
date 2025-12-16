@@ -185,6 +185,9 @@ VECTOR_MERGE_SCHEMA = {
     "minItems":1
 }
 
+# -------------------------------------------------------------------
+# Schema for safety goals
+# -------------------------------------------------------------------
 SINGLE_SAFETY_GOAL_SCHEMA = {
     "type" : "object",
     "properties" : {
