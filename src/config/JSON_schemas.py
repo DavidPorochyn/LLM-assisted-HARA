@@ -184,3 +184,26 @@ VECTOR_MERGE_SCHEMA = {
    },
     "minItems":1
 }
+
+SINGLE_SAFETY_GOAL_SCHEMA = {
+    "type" : "object",
+    "properties" : {
+        "hazard" : SINGLE_HAZARD_SCHEMA,
+        "goal_description" : {"type": "string"}
+    },
+    "required": ["hazard", "safety_goal", "hazard_category"],
+    "additionalProperties": False
+}
+
+SAFETY_GOALS_LIST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "safety_goals": {
+            "type": "array",
+            "items": SINGLE_SAFETY_GOAL_SCHEMA,
+            "minItems": 1
+        }
+    },
+    "required": ["safety_goals"],
+    "additionalProperties": False
+}
