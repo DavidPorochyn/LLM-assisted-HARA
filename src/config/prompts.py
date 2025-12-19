@@ -443,6 +443,9 @@ For each hazard in the list, determine the Severity (S), Exposure (E), and Contr
 Return strictly JSON according to the specified schema.
 """
 
+#---------------------------------------------------------------------------------------------------------------------------------------
+# Safety Requirements Prompt
+
 SAFETY_REQUIREMENTS_SYSTEM_PROMPT = """
 You are an expert safety engineer. Your job is to formulate safety requirements based on provided safety goals and actuator failure modes.
 You are working on the following system:
@@ -464,6 +467,7 @@ SAFETY_REQUIREMENTS_USER_PROMPT = """
 
     ACTUATOR FAILURE: {failures}
 """
+
 #---------------------------------------------------------------------------------------------------------------------------------------
 # Safety Goals Prompt
 

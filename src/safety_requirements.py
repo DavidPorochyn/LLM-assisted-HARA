@@ -13,6 +13,7 @@ class SafetyRequirementsGenerator():
         self.safety_goals_list = json.loads(safety_goals)["safety_goals"]
         self.actuator_failures_list = json.loads(actuator_failures)["failure"]
         self.ai = _ai.AiSuiteClient()
+        self.merger = _vm.VectorMerger(model)
     
     def generate(self) -> str:
         goal_failure_clusters = self.__match_failures_goals()
@@ -33,12 +34,41 @@ class SafetyRequirementsGenerator():
         r = []
         while not q.empty():
             r.extend(json.loads(q.get()))
+        
+        merged = self.__merge_requirements(r)
 
         output = {"safety_requirements":r}
         return json.dumps(output)
 
     def improve(self) -> str:
         return ""
+
+    def __merge_requirements(self, requirements_json):
+        requirement_strings = []
+        for r in requirements_json:
+            requirement_strings.append(r["description"])
+        
+        clusters = self.merger.cluster(requirement_strings)
+
+        merged_requirements = []
+        for c in clusters:
+            req = requirements_json[c[0]]
+
+            safety_goals = []
+            allocations = []
+            for i in c:
+                sg = requirements_json[i]["safety_goal"]
+                safety_goals.append(sg)
+
+                al = requirements_json[i]["allocation"]
+                allocations.append(al)
+
+            req["safety_goal"] = safety_goals
+            req["allocation"] = allocations
+
+            merged_requirements.append(req)
+
+        return merged_requirements
     
     def __generate_requirement(self, system_prompt, cluster, requirement_queue:queue.Queue):
         hazard = cluster[0][0]["hazard"]
