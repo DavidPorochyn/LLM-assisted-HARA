@@ -240,3 +240,36 @@ SAFETY_REQUIREMENTS_LIST_SCHEMA = {
     "items": SINGLE_SAFETY_REQUIREMENT_SCHEMA,
     "minItems": 1
 }
+
+SAFETY_REQUIREMENTS_FINAL_SCHEMA = SAFETY_REQUIREMENTS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "safety_requirements": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "description": {
+                        "type": "string"
+                    },
+                    "safety_goal": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "allocation": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": ["description", "safety_goal", "allocation"],
+                "additionalProperties": False
+            }
+        }
+    },
+    "required": ["safety_requirements"],
+    "additionalProperties": False
+}

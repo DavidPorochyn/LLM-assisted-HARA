@@ -3,8 +3,8 @@ import src.vector_merge as _vm
 import json
 import queue
 import threading
-from src.config.prompts import SAFETY_REQUIREMENTS_USER_PROMPT, SAFETY_REQUIREMENTS_SYSTEM_PROMPT
-from src.config.JSON_schemas import SAFETY_REQUIREMENTS_LIST_SCHEMA
+from src.config.prompts import SAFETY_REQUIREMENTS_USER_PROMPT, SAFETY_REQUIREMENTS_SYSTEM_PROMPT, SAFETY_REQUIREMENTS_IMPROVE_PROMPT
+from src.config.JSON_schemas import SAFETY_REQUIREMENTS_LIST_SCHEMA, SAFETY_REQUIREMENTS_FINAL_SCHEMA
 
 class SafetyRequirementsGenerator():
     def __init__(self, model:str, system_description, safety_goals, actuator_failures) -> None:
@@ -14,6 +14,7 @@ class SafetyRequirementsGenerator():
         self.actuator_failures_list = json.loads(actuator_failures)["failure"]
         self.ai = _ai.AiSuiteClient()
         self.merger = _vm.VectorMerger(model)
+        self.output = ""
     
     def generate(self) -> str:
         goal_failure_clusters = self.__match_failures_goals()
@@ -37,11 +38,20 @@ class SafetyRequirementsGenerator():
         
         merged = self.__merge_requirements(r)
 
-        output = {"safety_requirements":r}
-        return json.dumps(output)
+        self.output = json.dumps({"safety_requirements":merged})
+        return self.output
 
-    def improve(self) -> str:
-        return ""
+    def improve(self, user_feedback:str) -> str:
+        message = [
+        {"role":"system","content":SAFETY_REQUIREMENTS_SYSTEM_PROMPT},
+        {"role":"user", "content":"[Removed for brevity]"},
+        {"role":"assistant","content":self.output},
+        {"role":"system","content":SAFETY_REQUIREMENTS_IMPROVE_PROMPT},
+        {"role":"user","content":user_feedback}
+        ]
+        output = json.loads(self.ai.generate_response_json_dict(message, self.model, 1.0, SAFETY_REQUIREMENTS_FINAL_SCHEMA))
+        self.output = json.dumps(output)
+        return self.output
 
     def __merge_requirements(self, requirements_json):
         requirement_strings = []

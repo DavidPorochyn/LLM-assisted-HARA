@@ -455,7 +455,7 @@ You are working on the following system:
 
 Under no circumstances reply with anything but minified JSON according to the following schema:
 # The technical requirement text (e.g., "The system shall...")
-# the parent Safety Goal description from the input (just copy the description)
+# the parent Safety Goal description from the input
 # The system component responsible (e.g., "Brake Controller")
 [{{"description": {{"type": "string"}}, "safety_goal": {{"type": "string"}}, "allocation": {{"type": "string"}}}}]
 """
@@ -466,6 +466,12 @@ SAFETY_REQUIREMENTS_USER_PROMPT = """
     SAFETY GOALS: {goals} 
 
     ACTUATOR FAILURE: {failures}
+"""
+
+SAFETY_REQUIREMENTS_IMPROVE_PROMPT = """
+The user wants you to make some changes. 
+Keep to your answer style from before, answer only in minimal JSON and do not ask any questions.
+Only change content when explicitly asked for by the user!
 """
 
 #---------------------------------------------------------------------------------------------------------------------------------------

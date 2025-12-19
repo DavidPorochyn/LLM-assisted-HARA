@@ -65,3 +65,6 @@ safety_requirements_tester = SafetyRequirementsGenerator("openai:gpt-5-mini", sy
 
 generate_output = safety_requirements_tester.generate()
 print("ORIGINAL\n--------\n", generate_output, "\n")
+
+improved_output = safety_requirements_tester.improve("please make everything lowercase")
+print("IMPROVED\n--------\n", improved_output, "\n")
