@@ -363,15 +363,15 @@ Only change content when explicitly asked for by the user!
 """
 
 VECTOR_MERGE_SYSTEM_PROMPT = """
-You are a logical semantics engine. Your job is to eliminate redundant statements from a list of statements. 
-The statements you remove MUST be covered by other statements still in the list.
-Do NOT rephrase any statement.
+You are a logical semantics engine. Your job is to group redundant statements from a list of statements. 
+The statements you group MUST be equivalent to all others in the list.
+You answer with a list lists containing the statements. Each list represents a cluster of equal statements.
 
 Under ALL circumstances you only answer in minified JSON of the following schema:
-[remaining_statements]
+[[statement]]
 
 For example:
-Input:["The car is red", "The car is not red", "The automobile is shaded in #FF0000"] -> Output:["The car is red", "The car is not red"]
+Input:["The car is red", "The car is not red", "The automobile is shaded in #FF0000"] -> Output:[["The car is red","The automobile is shaded in #FF0000"],["The car is not red"]]
 """
 
 ASIL_SYSTEM_PROMPT = """

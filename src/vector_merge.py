@@ -71,15 +71,30 @@ class VectorMerger:
         res = _json.loads(res)
         queue.put(list(res))
     
-    def merge(self, input:list[str], threshold:float=0.85) -> list[str]:
-        """Merges semantically similar statements
+    def __find_indices(self, input:list[str], clusters:list[list[str]]) -> list[list[int]]:
+        str_to_index = {}
+        for i, s in enumerate(input):
+            str_to_index[s] = i
+        
+        index_clusters = []
+        i = 0
+        for c in clusters:
+            index_clusters.append([])
+            for s in c:
+                index_clusters[i].append(str_to_index[s])
+            i += 1
+        
+        return index_clusters
+    
+    def cluster(self, input:list[str], threshold:float=0.85) -> list[list[int]]:
+        """Clusters semantically similar statements
 
         Args:
             input (list[str]): list of statements to merge
             threshold (float): similarity; between [0,1] (technically cosine similarity score)
 
         Returns:
-            list[str]: the merged statements
+            list[list[int]]: the clustered statements (indices)
         """
         embeddings = self.__create_embeddings(input)
         embeddM = self.__embeddings_to_matrix(embeddings)
@@ -96,10 +111,30 @@ class VectorMerger:
         for t in threads:
             t.join()
         
-        merged = []
+        clusters = []
         while not reduced_clusters.empty():
-            merged.extend(reduced_clusters.get())
+            clusters.extend(reduced_clusters.get())
+        
+        return self.__find_indices(input, clusters)
+
+    def merge(self, input:list[str], threshold:float=0.85) -> list[str]:
+        """Merges semantically similar statements
+
+        Args:
+             input (list[str]): list of statements to merge
+            threshold (float): similarity; between [0,1] (technically cosine similarity score)
+
+        Returns:
+            list[str]: The merged statements
+        """
+
+        cluster = self.cluster(input, threshold)
+
+        merged = []
+        
+        for c in cluster:
+            i = c[0]
+            merged.append(input[i])
         
         return merged
-
 

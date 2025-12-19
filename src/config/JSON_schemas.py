@@ -178,11 +178,14 @@ ASIL_DETERMINATION_SCHEMA = {
 # Output schema for a single step of vector merging
 # -------------------------------------------------------------------
 VECTOR_MERGE_SCHEMA = {
-   "type" : "array",
-   "items": {
-       "type":"string"
-   },
-    "minItems":1
+  "type": "array",
+  "items": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  },
+  "minItems": 1
 }
 
 # -------------------------------------------------------------------
@@ -215,6 +218,7 @@ SAFETY_GOALS_LIST_SCHEMA = {
 # -------------------------------------------------------------------
 # Re-usable definition for a single Safety Requirement
 # derived from a Safety Goal.
+# !IMPORTANT: This is not how the returned object looks like!
 # -------------------------------------------------------------------
 SINGLE_SAFETY_REQUIREMENT_SCHEMA = {
     "type": "object",
@@ -229,6 +233,7 @@ SINGLE_SAFETY_REQUIREMENT_SCHEMA = {
 
 # -------------------------------------------------------------------
 # Schema for the final output: {"safety_requirements": [...]}
+# !IMPORTANT: This is not how the returned object looks like!
 # -------------------------------------------------------------------
 SAFETY_REQUIREMENTS_LIST_SCHEMA = {
     "type": "array",
