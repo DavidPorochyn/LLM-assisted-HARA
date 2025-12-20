@@ -1,4 +1,7 @@
 import json
+import os
+
+import pandas as pd
 import streamlit as st
 
 from src.aisuite_client import AiSuiteClient
@@ -12,14 +15,103 @@ DEFAULT_MODEL = "openai:gpt-5-mini"
 
 
 def pretty_json(text: str) -> str:
-    """Try to pretty-print a JSON string. If invalid, return as-is."""
     try:
         obj = json.loads(text)
         return json.dumps(obj, indent=2)
     except Exception:
         return text
 
+  #helper to test ui faster
+def load_json_fallback(session_key: str, file_path: str, default="{}"):
 
+    if st.session_state.get(session_key):
+        return json.loads(st.session_state[session_key])
+    elif os.path.exists(file_path):
+        with open(file_path, "r") as f:
+            return json.load(f)
+    else:
+        return json.loads(default)
+
+
+
+#helper method to encure that things dont break as soon there is a broken json (makes json to dict)
+def make_dict(data: object) -> dict:
+    if isinstance(data, str):
+        try:
+            return json.loads(data)
+        except json.JSONDecodeError:
+            return {}
+    if isinstance(data, dict):
+        return data
+    return {}
+
+
+
+def as_dict(x, default = None) -> dict:
+    if isinstance(x, dict):
+        return x
+    if (isinstance( x, str)) and x.strip():
+        try:
+            obj = json.loads(x)
+            return obj if isinstance(obj, dict) else default
+        except json.JSONDecodeError:
+            return default
+    return  default
+
+def as_list(x, keys=("items", "hazards", "hazard_list"), default=None) -> list:
+
+    if default is None:
+        default = []
+    if isinstance(x, str) and x.strip():
+        try:
+            x = json.loads(x)
+        except json.JSONDecodeError:
+            return default
+    if isinstance(x, list):
+        return x
+    if isinstance(x, dict):
+        for k in keys:
+            v = x.get(k)
+            if isinstance(v, list):
+                return v
+        return default
+    return default
+
+
+def render_system_results(syst_raw) -> None:
+    syst = as_dict(syst_raw)
+    st.subheader("System")
+    with st.expander("System Description", expanded=True):
+        st.markdown(f"**System Name:** {syst.get('name', 'N/A')}")
+        st.write(syst.get("description", "No description available."))
+
+    def show_list(title: str, items: list[str]):
+        with st.expander(title):
+            if not items:
+                st.write("Nothing here.")
+                return
+            df = pd.DataFrame({title: items})
+            st.dataframe(df, width="stretch", hide_index=True)
+    show_list("Components", syst.get("components", []))
+    show_list("Actuators", syst.get("actuators", []))
+    show_list("Environment", syst.get("environment", []))
+    show_list("People at Risk", syst.get("people", []))
+
+def render_hazard_table(haz_raw) -> None:
+    hazards = as_list(haz_raw, keys=("hazards", "hazard_list", "items"))
+
+    st.subheader("Hazards")
+
+    if not hazards:
+        st.info("No hazards available.")
+        return
+
+    df = pd.json_normalize(hazards)
+
+    # reduzierte Spalten, falls vorhanden
+    preferred = ["hazard_id", "id", "description", "hazard_category", "person_at_risk"]
+    cols = [c for c in preferred if c in df.columns]
+    st.dataframe(df[cols] if cols else df, width="stretch")
 
 st.set_page_config(
     page_title="HARA",
@@ -34,7 +126,8 @@ tabs= st.tabs([
     "1: System & Persons",
     "2: Hazards",
     "3: Physical Impacts",
-    "4: Failure Modes",])
+    "4: Failure Modes",
+    "5: Results"])
 
 client =AiSuiteClient()
 
@@ -347,4 +440,19 @@ with tabs[3]:
         height=350,
     )
 
-    st.info("All outputs are also saved under `outputs/`.")
+
+with tabs[4]:
+    st.header("Results")
+
+
+    syst = load_json_fallback("system_json", "outputs/step1_system.json", default="{}")
+    haz = load_json_fallback("hazards_json", "outputs/step3_hazards.json", default="[]")
+    phys = load_json_fallback("physical_json", "outputs/step4_physical_impacts.json", default="[]")
+    actuat = load_json_fallback("failures_json", "outputs/step5_failure_modes.json", default="[]")
+
+    render_system_results(syst)
+
+
+    render_hazard_table(haz)
+
+
