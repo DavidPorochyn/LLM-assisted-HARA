@@ -9,6 +9,7 @@ from src.system_definition import SystemDefinition
 from src.hazards import Hazards
 from src.physical import PhysicalImpactIdentifier
 from src.actuators import FailureModeGenerator
+from src.safety_requirements import SafetyRequirementsGenerator
 from src.main import save_output
 
 DEFAULT_MODEL = "openai:gpt-5-mini"
@@ -127,14 +128,17 @@ tabs= st.tabs([
     "2: Hazards",
     "3: Physical Impacts",
     "4: Failure Modes",
-    "5: Results"])
+    "5: Safety Goals",
+    "6: Safety Requirements",
+    "7: Results"])
 
 client =AiSuiteClient()
 
 
 for key in ["system_desc", "system_json", "persons_json",
             "hazards_json", "physical_json", "failures_json",
-            "system_feedback", "hazards_feedback", "physical_feedback", "failures_feedback"]:
+            "system_feedback", "hazards_feedback", "physical_feedback", "failures_feedback",
+            "safety_requirements_json", "safety_requirements_feedback"]:
     st.session_state.setdefault(key, "")
 
 
@@ -440,8 +444,75 @@ with tabs[3]:
         height=350,
     )
 
+#-----------------------------------------------------------------
 
-with tabs[4]:
+with tabs[5]:
+    st.header("Step 7: Safety Requirements")
+    st.write("Uses System, actuator failure modes and safety goals.")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        if st.button("Run Step 7 (Generate safety requirements)"):
+            if not st.session_state.physical_json:
+                st.warning("Please complete previous steps first.")
+            else:
+                with st.spinner("Generating safety requirements..."):
+                    fm = SafetyRequirementsGenerator(
+                        model=DEFAULT_MODEL,
+                        system_description=st.session_state.system_json,
+                        safety_goals=st.session_state.safety_goals_json,
+                        actuator_failures=st.session_state.failures_json,
+                    )
+                    out = fm.generate()   # ALWAYS full batch
+                st.session_state.safety_requirements_json = out
+                st.success("Safety requirements generated!")
+
+    with col2:
+        if st.button("Save Safety Requirements Output"):
+            if st.session_state.failures_json:
+                save_output("step7_safety_requirements", st.session_state.safety_requirements_json)
+
+    # Optional improvement step for Safety Requirements
+    st.subheader("Improve Safety Requirements")
+    st.session_state.safety_requirements_feedback = st.text_area(
+        "Feedback for safety requirements (optional)",
+        value=st.session_state.safety_requirements_feedback,
+        height=120,
+        placeholder="E.g. Remove irrelevant requirements, change requirements..."
+    )
+
+    col_fm_a, col_fm_b = st.columns([1,1])
+    with col_fm_a:
+        if st.button("Improve Safety Requirements"):
+            prev = (st.session_state.safety_requirements_json or "").strip()
+            fb = (st.session_state.safety_requirements_json or "").strip()
+            if not prev:
+                st.warning("Generate safety requirements first before improving.")
+            elif not fb:
+                st.warning("Enter feedback or leave section unused to skip.")
+            else:
+                with st.spinner("Improving safety requirements..."):
+                    fm = SafetyRequirementsGenerator(
+                        model=DEFAULT_MODEL,
+                        system_description=st.session_state.system_json,
+                        safety_goals=st.session_state.safety_goals_json,
+                        actuator_failures=st.session_state.failures_json,
+                    )
+                    fm.output = prev
+                    improved = fm.improve(user_feedback=fb)
+                st.session_state.safety_requirements_json = pretty_json(improved)
+                st.success("Safety Requirements improved.")
+                st.rerun()
+
+    st.subheader("Safety Requirements")
+    st.session_state.safety_requirements_json = st.text_area(
+        "Safety Requirements JSON",
+        value=pretty_json(st.session_state.safety_requirements_json),
+        height=350,
+    )
+
+with tabs[6]:
     st.header("Results")
 
 
