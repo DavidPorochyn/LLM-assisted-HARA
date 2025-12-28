@@ -1,3 +1,4 @@
+pandas
 aisuite
 openai
 anthropic
@@ -9,3 +10,5 @@ jsonschema
 streamlit
 numpy
 scikit-learn
+networkx
+pyvis

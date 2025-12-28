@@ -21,7 +21,7 @@ class ASILDetermination:
         Generates ASIL determinations for a batch of hazards and puts the result in the provided queue.
         :param hazards_batch:
         :param result_queue:
-        :return:
+        :return: None
         """
         hazards_string = json.dumps(hazards_batch)
 
@@ -42,7 +42,12 @@ class ASILDetermination:
             result_queue.put([])
             raise e
 
-    def generate(self, batch_size: int = 5):
+    def generate(self, batch_size: int = 5) -> str:
+        """
+        Generates ASIL determinations for a batch of hazards.
+        :param batch_size:
+        :return: JSON string of the generated ASIL determinations
+        """
         all_hazards = self.hazards["hazard_list"]
         n_hazards = len(all_hazards)
         if batch_size < 1:

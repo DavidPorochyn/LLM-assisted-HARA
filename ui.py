@@ -5,6 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from src.aisuite_client import AiSuiteClient
+from src.asil import ASILDetermination
 from src.system_definition import SystemDefinition
 from src.hazards import Hazards
 from src.physical import PhysicalImpactIdentifier
@@ -114,6 +115,66 @@ def render_hazard_table(haz_raw) -> None:
     cols = [c for c in preferred if c in df.columns]
     st.dataframe(df[cols] if cols else df, width="stretch")
 
+
+def render_asil_table(asil_raw) -> None:
+    items = as_list(asil_raw, keys=("asil_assessment",))
+
+    st.subheader("ASIL Determination")
+
+    if not items:
+        st.info("No ASIL data available.")
+        return
+
+    df = pd.json_normalize(items)
+
+    preferred_order = [
+        "hazard_description",
+        "severity",
+        "exposure",
+        "controllability",
+        "asil",
+        "reasoning"
+    ]
+
+    cols = [c for c in preferred_order if c in df.columns]
+
+    st.dataframe(
+        df[cols],
+        width="stretch",
+        hide_index=True,
+        column_config={
+            "hazard_description": st.column_config.TextColumn(
+                "Hazard Description",
+                width="large"
+            ),
+            "severity": st.column_config.TextColumn(
+                "S",
+                help="Severity (S0-S3)",
+                width="small"
+            ),
+            "exposure": st.column_config.TextColumn(
+                "E",
+                help="Exposure (E0-E4)",
+                width="small"
+            ),
+            "controllability": st.column_config.TextColumn(
+                "C",
+                help="Controllability (C0-C3)",
+                width="small"
+            ),
+            "asil": st.column_config.TextColumn(
+                "ASIL",
+                help="Automotive Safety Integrity Level (QM, A-D)",
+                width="small"
+            ),
+            "reasoning": st.column_config.TextColumn(
+                "Rationale",
+                width="medium"
+            ),
+        }
+    )
+
+
 st.set_page_config(
     page_title="HARA",
     layout="wide",
@@ -126,17 +187,18 @@ st.title("HARA")
 tabs= st.tabs([
     "1: System & Persons",
     "2: Hazards",
-    "3: Physical Impacts",
-    "4: Failure Modes",
-    "5: Safety Goals",
-    "6: Safety Requirements",
-    "7: Results"])
+    "3: ASIL",
+    "4: Physical Impacts",
+    "5: Failure Modes",
+    "6: Safety Goals",
+    "7: Safety Requirements",
+    "8: Results"])
 
 client =AiSuiteClient()
 
 
 for key in ["system_desc", "system_json", "persons_json",
-            "hazards_json", "physical_json", "failures_json",
+            "hazards_json", "asil_json", "physical_json", "failures_json",
             "system_feedback", "hazards_feedback", "physical_feedback", "failures_feedback",
             "safety_requirements_json", "safety_requirements_feedback"]:
     st.session_state.setdefault(key, "")
@@ -310,14 +372,70 @@ with tabs[1]:
 
 #-----------------------------------------------------------------
 
-
 with tabs[2]:
-    st.header("Step 4: Physical Impacts")
+    st.header("Step 4: ASIL Determination")
+    st.write("Determines ASIL (Severity, Exposure, Controllability) for the identified hazards.")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        if st.button("Run Step 4 (Generate ASIL)"):
+            if not st.session_state.system_json:
+                st.warning("Please complete Step 1 (System) first.")
+            elif not st.session_state.hazards_json:
+                st.warning("Please complete Step 3 (Hazards) first.")
+            else:
+                with st.spinner("Determining ASIL ratings..."):
+                    # Instantiate the class provided in your prompt
+                    ad = ASILDetermination(
+                        system_description=st.session_state.system_json,
+                        hazards=st.session_state.hazards_json,
+                        model=DEFAULT_MODEL
+                    )
+                    out = ad.generate()
+
+                st.session_state.asil_json = pretty_json(out)
+                st.success("ASIL ratings generated!")
+
+    with col2:
+        if st.button("Save ASIL Output"):
+            if st.session_state.asil_json:
+                save_output("step3_asil", st.session_state.asil_json)
+
+    st.subheader("ASIL Output (editable)")
+
+    if st.session_state.asil_json:
+        try:
+            asil_data = json.loads(st.session_state.asil_json)
+            if isinstance(asil_data, list):
+                st.dataframe(
+                    pd.DataFrame(asil_data),
+                    width="stretch",
+                    hide_index=True,
+                    column_config={
+                        "hazard_id": "ID",
+                        "severity": "S",
+                        "exposure": "E",
+                        "controllability": "C",
+                        "asil": "ASIL"
+                    }
+                )
+        except json.JSONDecodeError:
+            pass
+
+    st.session_state.asil_json = st.text_area(
+        "ASIL JSON",
+        value=st.session_state.asil_json,
+        height=300,
+    )
+#-----------------------------------------------------------------
+with tabs[3]:
+    st.header("Step 5: Physical Impacts")
     st.write("Maps each hazard to the physical value causing the harm.")
 
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("Run Step 4 (Generate Physical Impacts)"):
+        if st.button("Run Step 5 (Generate Physical Impacts)"):
             if not st.session_state.hazards_json:
                 st.warning("Please generate hazards first.")
             else:
@@ -376,14 +494,14 @@ with tabs[2]:
 
 #-----------------------------------------------------------------
 
-with tabs[3]:
-    st.header("Step 5: Actuator Failure Modes")
+with tabs[4]:
+    st.header("Step 6: Actuator Failure Modes")
     st.write("Uses System, Persons, Hazards and Physical Impacts.")
 
     col1, col2 = st.columns(2)
 
     with col1:
-        if st.button("Run Step 5 (Generate Failure Modes)"):
+        if st.button("Run Step 6 (Generate Failure Modes)"):
             if not st.session_state.physical_json:
                 st.warning("Please complete previous steps first.")
             else:
@@ -446,14 +564,14 @@ with tabs[3]:
 
 #-----------------------------------------------------------------
 
-with tabs[5]:
-    st.header("Step 7: Safety Requirements")
+with tabs[6]:
+    st.header("Step 8: Safety Requirements")
     st.write("Uses System, actuator failure modes and safety goals.")
 
     col1, col2 = st.columns(2)
 
     with col1:
-        if st.button("Run Step 7 (Generate safety requirements)"):
+        if st.button("Run Step 8 (Generate safety requirements)"):
             if not st.session_state.physical_json:
                 st.warning("Please complete previous steps first.")
             else:
@@ -512,18 +630,17 @@ with tabs[5]:
         height=350,
     )
 
-with tabs[6]:
+with tabs[7]:
     st.header("Results")
 
 
     syst = load_json_fallback("system_json", "outputs/step1_system.json", default="{}")
     haz = load_json_fallback("hazards_json", "outputs/step3_hazards.json", default="[]")
+    asil_res = load_json_fallback("asil_json", "outputs/step3_asil.json", default="[]")
     phys = load_json_fallback("physical_json", "outputs/step4_physical_impacts.json", default="[]")
     actuat = load_json_fallback("failures_json", "outputs/step5_failure_modes.json", default="[]")
 
     render_system_results(syst)
-
-
     render_hazard_table(haz)
-
+    render_asil_table(asil_res)
 
