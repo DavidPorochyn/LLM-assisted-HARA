@@ -1,0 +1,355 @@
+import json
+import os
+import networkx as nx
+from pyvis.network import Network
+
+class ASILGraphVisualizer:
+
+    def __init__(self, output_file= "system_visualization.html"):
+        self.output_file = output_file
+
+        self.G = nx.DiGraph()
+
+        self.colors = {
+            "component": "#4dabf7",
+            "person": "#ffd43b",
+            "hazard": "#ff6b6b",
+            "failure": "#ffa94d",
+            "physical": "#cc5de8",
+            "asil": "#20c997",
+            "safety_goal": "#339af0",
+            "safety_req": "#f06595"
+        }
+
+    def _add_node(self, node_id, label, title, group, shape="dot", **kwargs):
+        """
+        Helper to add a node if it doesn't already exist.
+        :param self:
+        :param node_id:
+        :param label:
+        :param title:
+        :param group:
+        :param shape:
+        :return:
+        """
+        if not self.G.has_node(node_id):
+            self.G.add_node(
+                node_id,
+                label=label,
+                title=title,
+                color=self.colors.get(group, "#dddddd"),
+                group=group,
+                shape=shape
+            )
+
+    def load_system_components(self, system_definition_json):
+        """
+        Load system components from the system definition JSON.
+        :param self:
+        :param system_definition_json: The system definition as a JSON object.
+        :return: None
+        """
+        for comp in system_definition_json.get("components", []):
+            self._add_node(
+                node_id=comp,
+                label=comp,
+                title=f"Component: {comp}",
+                group="component",
+                shape="box"
+            )
+
+    def load_persons_at_risk(self, persons_data):
+        """
+        Load persons at risk from the persons data JSON.
+        :param persons_data: The persons data as a JSON object.
+        :return: None
+        """
+        for person in persons_data.get("persons_at_risk", []):
+            self._add_node(
+                node_id=person,
+                label=person,
+                title=f"Person at Risk: {person}",
+                group="person",
+                shape="ellipse"
+            )
+
+    def load_hazards(self, hazards_data):
+        """
+        Load hazards from the hazards data JSON and link to affected persons.
+        :param hazards_data: The hazards data as a JSON object.
+        :return: None
+        """
+        hazard_list = hazards_data.get("hazard_list", [])
+
+        for i, hazard in enumerate(hazard_list):
+            desc = hazard.get("description", "Unknown Hazard")
+            category = hazard.get("hazard_category", "General")
+            person_affected = hazard.get("person_affected")
+
+            hazard_id = desc
+            short_label = (desc[:40] + '..') if len(desc) > 40 else desc
+
+            self._add_node(
+                node_id=hazard_id,
+                label=short_label,
+                title=f"<b>Hazard:</b> {desc}<br><b>Category:</b> {category}",
+                group="hazard",
+                shape="triangle"
+            )
+
+            if person_affected and self.G.has_node(person_affected):
+                self.G.add_edge(hazard_id, person_affected, title="Affects")
+
+    def load_physical_hazards(self, physical_data):
+        """
+        Load physical hazards from the physical data JSON and link to hazards.
+        :param physical_data: The physical hazards data as a JSON object.
+        :return: None
+        """
+        items = physical_data.get("physical_hazards", [])
+
+        for i, item in enumerate(items):
+            hazard_ref = item.get("hazard")
+            val = item.get("physical_value")
+
+            phy_id = f"PHY_{i}_{val[:10]}"
+
+            self._add_node(
+                node_id=phy_id,
+                label=val,
+                title=f"Physical Impact: {val}",
+                group="physical",
+                shape="diamond"
+            )
+
+            if hazard_ref and self.G.has_node(hazard_ref):
+                self.G.add_edge(hazard_ref, phy_id, title="Results in Impact")
+
+    def load_failure_modes(self, failure_data):
+        """
+        Load failure modes from the failure data JSON and link to hazards and actuators.
+        :param failure_data: The failure modes data as a JSON object.
+        :return: None
+        """
+        if "failure_modes" in failure_data:
+            items = failure_data["failure_modes"]
+        elif isinstance(failure_data, list):
+            items = failure_data
+        else:
+            items = []
+
+        for i, failure in enumerate(items):
+            mode = failure.get("failure_mode", "Unknown Mode")
+            fail_desc = failure.get("failure_description", "")
+            actuator = failure.get("actuator")
+
+            hazard_obj = failure.get("hazard", {})
+            hazard_ref = hazard_obj.get("description")
+
+            fail_id = f"FM_{i}_{mode}"
+
+            self._add_node(
+                node_id=fail_id,
+                label=mode,
+                title=f"<b>Failure Mode:</b> {mode}<br><b>Desc:</b> {fail_desc}<br><b>Actuator:</b> {actuator}",
+                group="failure"
+            )
+
+            if hazard_ref and self.G.has_node(hazard_ref):
+                self.G.add_edge(fail_id, hazard_ref, title="Causes Hazard")
+
+            if actuator and self.G.has_node(actuator):
+                self.G.add_edge(actuator, fail_id, title="Has Failure Mode")
+
+    def load_asil_assessment(self, asil_data):
+        """
+        Load ASIL assessments from the ASIL data JSON and link to hazards.
+        :param asil_data: The ASIL assessment data as a JSON object.
+        :return: None
+        """
+        if isinstance(asil_data, list):
+            items = asil_data
+        else:
+            items = asil_data.get("asil_assessment", [])
+
+        for i, item in enumerate(items):
+            hazard_ref = item.get("hazard_description")
+            asil_val = item.get("asil")
+            reasoning = item.get("reasoning")
+
+            asil_id = f"ASIL_{i}_{asil_val}"
+            label = f"ASIL {asil_val}"
+
+            self._add_node(
+                node_id=asil_id,
+                label=label,
+                title=f"<b>Rating:</b> {label}<br><b>Reasoning:</b> {reasoning}",
+                group="asil",
+                shape="circle"
+            )
+
+            if hazard_ref and self.G.has_node(hazard_ref):
+                self.G.add_edge(hazard_ref, asil_id, title="Rated as")
+
+    def load_safety_goals(self, goals_data):
+        """
+        Load safety goals from the goals data JSON and link to hazards.
+        :param goals_data: The safety goals data as a JSON object.
+        :return: None
+        """
+        items = goals_data.get("safety_goals", [])
+
+        for i, goal in enumerate(items):
+            desc = goal.get("goal_description")
+            hazard_obj = goal.get("hazard", {})
+            hazard_ref = hazard_obj.get("description")
+
+            goal_id = f"SG_{i}"
+            short_label = (desc[:30] + '..') if len(desc) > 30 else desc
+
+            self._add_node(
+                node_id=goal_id,
+                label=short_label,
+                title=f"<b>Safety Goal:</b> {desc}",
+                group="safety_goal",
+                shape="hexagon",
+                goal_description_raw=desc  # <--- Storing raw description for lookup
+            )
+
+            if hazard_ref and self.G.has_node(hazard_ref):
+                self.G.add_edge(goal_id, hazard_ref, title="Mitigates")
+
+    def load_safety_requirements(self, reqs_data):
+        """
+        Load safety requirements from the requirements data JSON and link to safety goals and components.
+        :param reqs_data: The safety requirements data as a JSON object.
+        :return: None
+        """
+
+        items = reqs_data.get("safety_requirements", [])
+
+
+        sg_lookup = {
+            data['goal_description_raw']: node_id
+            for node_id, data in self.G.nodes(data=True)
+            if data.get('group') == 'safety_goal' and 'goal_description_raw' in data
+        }
+
+        for i, req in enumerate(items):
+            desc = req.get("description")
+            target_goals = req.get("safety_goal", [])  # List of strings
+            allocations = req.get("allocation", [])  # List of strings
+
+            req_id = f"SR_{i}"
+            short_label = (desc[:30] + '..') if len(desc) > 30 else desc
+
+            self._add_node(
+                node_id=req_id,
+                label=short_label,
+                title=f"<b>Requirement:</b> {desc}",
+                group="safety_req",
+                shape="box"
+            )
+
+            for goal_text in target_goals:
+                if goal_text in sg_lookup:
+                    target_id = sg_lookup[goal_text]
+                    self.G.add_edge(req_id, target_id, title="Derives from")
+                else:
+                    print(
+                        f"Warning: Could not link Requirement '{req_id}' to Goal: '{goal_text[:20]}...' (No match found)")
+
+            for component_name in allocations:
+                if self.G.has_node(component_name):
+                    self.G.add_edge(req_id, component_name, title="Allocated to")
+
+    def generate_html(self, output_path):
+        """
+        Generate the HTML visualization.
+        :return: None
+        """
+        net = Network(height="900px", width="100%", bgcolor="#222222", font_color="white", select_menu=True, cdn_resources='remote')
+        net.from_nx(self.G)
+
+        net.set_options("""
+                var options = {
+                  "physics": {
+                    "enabled": true,
+                    "stabilization": {
+                      "enabled": true,
+                      "iterations": 1000,
+                      "updateInterval": 25,
+                      "onlyDynamicEdges": false,
+                      "fit": true
+                    },
+                    "barnesHut": {
+                      "gravitationalConstant": -8000,
+                      "centralGravity": 0.3,
+                      "springLength": 95,
+                      "springConstant": 0.04,
+                      "damping": 0.9,
+                      "avoidOverlap": 0.2
+                    },
+                     "minVelocity": 0.75
+                  }
+                }
+                """)
+
+        os.makedirs(os.path.dirname(output_path), exist_ok=True)
+        net.save_graph(output_path)
+        print(f"Successfully saved graph to: {output_path}")
+
+    def run_pipeline_visualization(self, outputs_dir="../../outputs"):
+        """
+        Run the full pipeline visualization from the outputs directory.
+        :param outputs_dir: The directory where the output JSON files are located.
+        :return:
+        """
+        current_script_dir = os.path.dirname(os.path.abspath(__file__))
+
+        src_dir = os.path.dirname(current_script_dir)
+
+        project_root = os.path.dirname(src_dir)
+
+        outputs_dir = os.path.join(project_root, "rcs-llm-1/outputs")
+
+        if not os.path.exists(outputs_dir):
+            print(f"ERROR: Outputs directory not found at: {outputs_dir}")
+            return
+
+        def safe_load(filename):
+            path = os.path.join(outputs_dir, filename)
+            if os.path.exists(path):
+                with open(path, 'r', encoding='utf-8') as f:
+                    return json.load(f)
+            print(f"Warning: {filename} not found.")
+            return {}
+
+        self.load_system_components(safe_load("step1_system.json"))
+
+        self.load_persons_at_risk(safe_load("step2_persons.json"))
+
+        self.load_hazards(safe_load("step3_hazards.json"))
+
+        self.load_physical_hazards(safe_load("step4_physical_impacts.json"))
+        self.load_failure_modes(safe_load("step5_actuator_failures.json"))
+        self.load_asil_assessment(safe_load("step3_asil.json"))
+
+
+        self.load_safety_goals(safe_load("step6_safety_goals.json"))
+        self.load_safety_requirements(safe_load("step7_safety_requirements.json"))
+
+        outputs_dir = os.path.join(project_root, "rcs-llm-1/outputs")
+        print(f"DEBUG: Output dir target: {outputs_dir}")
+
+        if not os.path.exists(outputs_dir):
+            print(f"ERROR: 'outputs' directory not found at {outputs_dir}")
+            return
+        output_path = os.path.join(outputs_dir, "safety_pipeline_graph.html")
+
+        self.generate_html(output_path)
+
+if __name__ == "__main__":
+
+    viz = ASILGraphVisualizer()
+    viz.run_pipeline_visualization()
