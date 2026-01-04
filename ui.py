@@ -10,6 +10,7 @@ from src.system_definition import SystemDefinition
 from src.hazards import Hazards
 from src.physical import PhysicalImpactIdentifier
 from src.actuators import FailureModeGenerator
+from src.safety_goals import SafetyGoals
 from src.safety_requirements import SafetyRequirementsGenerator
 from src.main import save_output
 
@@ -200,6 +201,7 @@ client =AiSuiteClient()
 for key in ["system_desc", "system_json", "persons_json",
             "hazards_json", "asil_json", "physical_json", "failures_json",
             "system_feedback", "hazards_feedback", "physical_feedback", "failures_feedback",
+            "safety_goals_json", "safety_goals_feedback", 
             "safety_requirements_json", "safety_requirements_feedback"]:
     st.session_state.setdefault(key, "")
 
@@ -559,6 +561,71 @@ with tabs[4]:
     st.session_state.failures_json = st.text_area(
         "Failure Modes JSON",
         value=pretty_json(st.session_state.failures_json),
+        height=350,
+    )
+
+#-----------------------------------------------------------------
+
+with tabs[5]:
+    st.header("Step 7: Safety Goals")
+    st.write("Determines safety goals using hazards.")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        if st.button("Run Step 7 (Generate Safety Goals)"):
+            if not st.session_state.hazards_json:
+                st.warning("Please complete previous steps first.")
+            else:
+                with st.spinner("Generating safety goals..."):
+                    fm = SafetyGoals(
+                        system_description=st.session_state.system_json,
+                        hazards_json=st.session_state.hazards_json,
+                    )
+                    out = fm.generate()   # ALWAYS full batch
+                st.session_state.safety_goals_json = out
+                st.success("Safety goals generated!")
+
+    with col2:
+        if st.button("Save Safety Goals Output"):
+            if st.session_state.safety_goals_json:
+                save_output("step7_safety_goals", st.session_state.safety_goals_json)
+
+    # Optional improvement step for Safety Goals
+    st.subheader("Improve Safety Goals")
+    st.session_state.safety_goals_feedback = st.text_area(
+        "Feedback for safety goals (optional)",
+        value=st.session_state.safety_goals_feedback,
+        height=120,
+        placeholder="E.g. Remove irrelevant goals, add missing goals..."
+    )
+
+    col_fm_a, col_fm_b = st.columns([1,1])
+    with col_fm_a:
+        if st.button("Improve Safety Goals"):
+            prev = (st.session_state.safety_goals_json or "").strip()
+            fb = (st.session_state.safety_goals_feedback or "").strip()
+            if not prev:
+                st.warning("Generate safety goals first before improving.")
+            elif not fb:
+                st.warning("Enter feedback or leave section unused to skip.")
+            else:
+                with st.spinner("Improving safety goals..."):
+                    fm = SafetyGoals(
+                        model=DEFAULT_MODEL,
+                        system_description=st.session_state.system_json,
+                        hazards=st.session_state.hazards_json,
+                    )
+                    fm.output = prev
+                    improved = fm.improve(user_feedback=fb)
+                st.session_state.safety_goals_json = pretty_json(improved)
+                st.success("Safety goals improved.")
+                st.rerun()
+
+    st.subheader("Safety Goals")
+    st.session_state.safety_goals_json = st.text_area(
+        "Safety Goals JSON",
+        value=pretty_json(st.session_state.safety_goals_json),
         height=350,
     )
 
