@@ -1,12 +1,16 @@
 import json
 import os
+import unicodedata
 import networkx as nx
 from pyvis.network import Network
+from src.vector_merge import VectorMerger
 
 class ASILGraphVisualizer:
 
-    def __init__(self, output_file= "system_visualization.html"):
+    def __init__(self, output_file= "system_visualization.html", similarity_threshold=0.9, model="openai:gpt-4o-mini"):
         self.output_file = output_file
+        self.similarity_threshold = similarity_threshold
+        self._vector_merger = VectorMerger(model)
 
         self.G = nx.DiGraph()
 
@@ -39,8 +43,86 @@ class ASILGraphVisualizer:
                 title=title,
                 color=self.colors.get(group, "#dddddd"),
                 group=group,
-                shape=shape
+                shape=shape,
+                **kwargs
             )
+
+    def _normalize_string(self, s: str) -> str:
+        """
+        Normalize a string by replacing Unicode characters with ASCII equivalents.
+        Handles non-breaking hyphens, special quotes, etc.
+        """
+        if not s:
+            return s
+        normalized = unicodedata.normalize('NFKC', s)
+        replacements = {
+            '\u2011': '-', '\u2010': '-', '\u2012': '-', '\u2013': '-', '\u2014': '-',
+            '\u2018': "'", '\u2019': "'", '\u201c': '"', '\u201d': '"', '\u00a0': ' ',
+        }
+        for unicode_char, ascii_char in replacements.items():
+            normalized = normalized.replace(unicode_char, ascii_char)
+        return normalized
+
+    def _find_semantic_match(self, search_term: str, candidates: list, threshold: float = None) -> str:
+        """
+        Find the best semantically matching candidate using VectorMerger's cluster function.
+
+        :param search_term: The term to search for
+        :param candidates: List of candidate strings to match against
+        :param threshold: Similarity threshold (0-1), defaults to self.similarity_threshold
+        :return: Best matching candidate or None if no match above threshold
+        """
+        if not candidates or not search_term:
+            return None
+
+        if threshold is None:
+            threshold = self.similarity_threshold
+
+        all_items = [search_term] + candidates
+        clusters = self._vector_merger.cluster(all_items, threshold)
+
+        for cluster in clusters:
+            if 0 in cluster:
+                for idx in cluster:
+                    if idx > 0:
+                        return candidates[idx - 1]
+                break
+
+        return None
+
+    def _find_node_by_group(self, search_term: str, group: str, threshold: float = None) -> str:
+        """
+        Find a node ID by searching within a specific group.
+        First tries exact match, then normalized match, then falls back to semantic matching.
+
+        :param search_term: The term to search for
+        :param group: The node group to search within (e.g., 'hazard', 'person', 'component')
+        :param threshold: Similarity threshold for semantic matching
+        :return: node ID or None
+        """
+        if not search_term:
+            return None
+
+        if self.G.has_node(search_term):
+            return search_term
+
+        candidates = [
+            node_id for node_id, data in self.G.nodes(data=True)
+            if data.get('group') == group
+        ]
+
+        if not candidates:
+            return None
+
+        normalized_search = self._normalize_string(search_term)
+        for candidate in candidates:
+            if self._normalize_string(candidate) == normalized_search:
+                return candidate
+
+        match = self._find_semantic_match(search_term, candidates, threshold)
+        if match:
+            print(f"Semantic match: '{search_term[:45]}...' -> '{match[:45]}...'")
+        return match
 
     def load_system_components(self, system_definition_json):
         """
@@ -97,8 +179,10 @@ class ASILGraphVisualizer:
                 shape="triangle"
             )
 
-            if person_affected and self.G.has_node(person_affected):
-                self.G.add_edge(hazard_id, person_affected, title="Affects")
+            if person_affected:
+                matched_person = self._find_node_by_group(person_affected, "person")
+                if matched_person:
+                    self.G.add_edge(hazard_id, matched_person, title="Affects")
 
     def load_physical_hazards(self, physical_data):
         """
@@ -122,8 +206,10 @@ class ASILGraphVisualizer:
                 shape="diamond"
             )
 
-            if hazard_ref and self.G.has_node(hazard_ref):
-                self.G.add_edge(hazard_ref, phy_id, title="Results in Impact")
+            if hazard_ref:
+                matched_hazard = self._find_node_by_group(hazard_ref, "hazard")
+                if matched_hazard:
+                    self.G.add_edge(matched_hazard, phy_id, title="Results in Impact")
 
     def load_failure_modes(self, failure_data):
         """
@@ -155,11 +241,15 @@ class ASILGraphVisualizer:
                 group="failure"
             )
 
-            if hazard_ref and self.G.has_node(hazard_ref):
-                self.G.add_edge(fail_id, hazard_ref, title="Causes Hazard")
+            if hazard_ref:
+                matched_hazard = self._find_node_by_group(hazard_ref, "hazard")
+                if matched_hazard:
+                    self.G.add_edge(fail_id, matched_hazard, title="Causes Hazard")
 
-            if actuator and self.G.has_node(actuator):
-                self.G.add_edge(actuator, fail_id, title="Has Failure Mode")
+            if actuator:
+                matched_actuator = self._find_node_by_group(actuator, "component")
+                if matched_actuator:
+                    self.G.add_edge(matched_actuator, fail_id, title="Has Failure Mode")
 
     def load_asil_assessment(self, asil_data):
         """
@@ -188,8 +278,10 @@ class ASILGraphVisualizer:
                 shape="circle"
             )
 
-            if hazard_ref and self.G.has_node(hazard_ref):
-                self.G.add_edge(hazard_ref, asil_id, title="Rated as")
+            if hazard_ref:
+                matched_hazard = self._find_node_by_group(hazard_ref, "hazard")
+                if matched_hazard:
+                    self.G.add_edge(matched_hazard, asil_id, title="Rated as")
 
     def load_safety_goals(self, goals_data):
         """
@@ -213,11 +305,13 @@ class ASILGraphVisualizer:
                 title=f"<b>Safety Goal:</b> {desc}",
                 group="safety_goal",
                 shape="hexagon",
-                goal_description_raw=desc  # <--- Storing raw description for lookup
+                goal_description_raw=desc
             )
 
-            if hazard_ref and self.G.has_node(hazard_ref):
-                self.G.add_edge(goal_id, hazard_ref, title="Mitigates")
+            if hazard_ref:
+                matched_hazard = self._find_node_by_group(hazard_ref, "hazard")
+                if matched_hazard:
+                    self.G.add_edge(goal_id, matched_hazard, title="Mitigates")
 
     def load_safety_requirements(self, reqs_data):
         """
@@ -237,8 +331,8 @@ class ASILGraphVisualizer:
 
         for i, req in enumerate(items):
             desc = req.get("description")
-            target_goals = req.get("safety_goal", [])  # List of strings
-            allocations = req.get("allocation", [])  # List of strings
+            target_goals = req.get("safety_goal", [])
+            allocations = req.get("allocation", [])
 
             req_id = f"SR_{i}"
             short_label = (desc[:30] + '..') if len(desc) > 30 else desc
@@ -256,12 +350,30 @@ class ASILGraphVisualizer:
                     target_id = sg_lookup[goal_text]
                     self.G.add_edge(req_id, target_id, title="Derives from")
                 else:
-                    print(
-                        f"Warning: Could not link Requirement '{req_id}' to Goal: '{goal_text[:20]}...' (No match found)")
+                    goal_descriptions = list(sg_lookup.keys())
+                    normalized_goal = self._normalize_string(goal_text)
+                    matched_goal_desc = None
+                    for gd in goal_descriptions:
+                        if self._normalize_string(gd) == normalized_goal:
+                            matched_goal_desc = gd
+                            break
+
+                    if not matched_goal_desc:
+                        matched_goal_desc = self._find_semantic_match(goal_text, goal_descriptions)
+                        if matched_goal_desc:
+                            print(f"Semantic match: '{goal_text[:30]}...' -> '{matched_goal_desc[:30]}...'")
+
+                    if matched_goal_desc and matched_goal_desc in sg_lookup:
+                        target_id = sg_lookup[matched_goal_desc]
+                        self.G.add_edge(req_id, target_id, title="Derives from")
+                    else:
+                        print(
+                            f"Warning: Could not link Requirement '{req_id}' to Goal: '{goal_text[:20]}...' (No match found)")
 
             for component_name in allocations:
-                if self.G.has_node(component_name):
-                    self.G.add_edge(req_id, component_name, title="Allocated to")
+                matched_component = self._find_node_by_group(component_name, "component")
+                if matched_component:
+                    self.G.add_edge(req_id, matched_component, title="Allocated to")
 
     def generate_html(self, output_path):
         """
