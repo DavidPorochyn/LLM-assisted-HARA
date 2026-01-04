@@ -66,10 +66,13 @@ class VectorMerger:
         return clusters
     
     def __merge_similar(self, cluster:list[str], queue:_q.Queue):
-        prompt = "[\"" + "\",\"".join(cluster) + "\"]"
-        res = self.client.generate_response_json(prompt, self.model, 1, VECTOR_MERGE_SYSTEM_PROMPT, VECTOR_MERGE_SCHEMA)
-        res = _json.loads(res)
-        queue.put(list(res))
+        try:
+            prompt = "[\"" + "\",\"".join(cluster) + "\"]"
+            res = self.client.generate_response_json(prompt, self.model, 1, VECTOR_MERGE_SYSTEM_PROMPT, VECTOR_MERGE_SCHEMA)
+            res = _json.loads(res)
+            queue.put(list(res))
+        except (_json.JSONDecodeError, Exception) as e:
+            queue.put([cluster])
     
     def __find_indices(self, input:list[str], clusters:list[list[str]]) -> list[list[int]]:
         str_to_index = {}
