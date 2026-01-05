@@ -127,6 +127,10 @@ class VectorMerger:
         threads = []
         reduced_clusters = _q.Queue()
         for cluster in clusters:
+            if len(cluster) <= 1:
+                reduced_clusters.put(cluster)
+                continue
+
             similar = [input[i] for i in cluster]
             t = _t.Thread(target=self.__merge_similar, args=(similar, reduced_clusters))
             t.start()
