@@ -201,20 +201,28 @@ client =AiSuiteClient()
 for key in ["system_desc", "system_json", "persons_json",
             "hazards_json", "asil_json", "physical_json", "failures_json",
             "system_feedback", "hazards_feedback", "physical_feedback", "failures_feedback",
-            "safety_goals_json", "safety_goals_feedback", 
+            "safety_goals_json", "safety_goals_feedback",
             "safety_requirements_json", "safety_requirements_feedback"]:
     st.session_state.setdefault(key, "")
+
+st.session_state.setdefault("use_uml", False)
 
 
 
 with tabs[0]:
     st.header("Step 1+2: System Definition & Persons at Risk")
 
-    st.write("**Describe your system in plain English.** "
+    st.write("**Describe your system in plain English or provide UML input.** "
              "The model will extract a structured system description and the persons at risk.")
 
+    st.session_state.use_uml = st.toggle(
+        "Use UML Input",
+        value=st.session_state.use_uml,
+        help="Enable this if your input is a UML diagram (XMI/JSON format)"
+    )
+
     st.session_state.system_desc = st.text_area(
-        "System Description",
+        "UML Input" if st.session_state.use_uml else "System Description",
         value=st.session_state.system_desc or
         "We develop a cargo drone transporting up to 5 kg with max speed 3 m/s...",
         height=180,
@@ -230,7 +238,7 @@ with tabs[0]:
             else:
                 with st.spinner("Generating system description..."):
                     sd = SystemDefinition(client)
-                    raw = sd.generate(desc, uml=False, model=DEFAULT_MODEL)
+                    raw = sd.generate(desc, uml=st.session_state.use_uml, model=DEFAULT_MODEL)
 
                 if isinstance(raw, str):
                     try:
