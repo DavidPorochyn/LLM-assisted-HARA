@@ -346,6 +346,7 @@ class ASILGraphVisualizer:
             )
 
             for goal_text in target_goals:
+                print(f"Linking Requirement '{req_id}' to Goal: '{goal_text[:20]}...'")
                 if goal_text in sg_lookup:
                     target_id = sg_lookup[goal_text]
                     self.G.add_edge(req_id, target_id, title="Derives from")
@@ -371,9 +372,27 @@ class ASILGraphVisualizer:
                             f"Warning: Could not link Requirement '{req_id}' to Goal: '{goal_text[:20]}...' (No match found)")
 
             for component_name in allocations:
-                matched_component = self._find_node_by_group(component_name, "component")
-                if matched_component:
-                    self.G.add_edge(req_id, matched_component, title="Allocated to")
+                component_lookup = {
+                    node_id: node_id
+                    for node_id, data in self.G.nodes(data=True)
+                    if data.get('group') == 'component'
+                }
+
+                if component_name in component_lookup:
+                    self.G.add_edge(req_id, component_name, title="Allocated to")
+                else:
+                    normalized_comp = self._normalize_string(component_name)
+                    matched_component = None
+                    for comp_id in component_lookup.keys():
+                        normalized_existing = self._normalize_string(comp_id)
+                        if normalized_existing == normalized_comp or normalized_comp in normalized_existing:
+                            matched_component = comp_id
+                            break
+
+                    if matched_component:
+                        self.G.add_edge(req_id, matched_component, title="Allocated to")
+                    else:
+                        print(f"Warning: Could not link Requirement '{req_id}' to Component: '{component_name[:50]}...' (No match found)")
 
     def generate_html(self, output_path):
         """
@@ -448,7 +467,7 @@ class ASILGraphVisualizer:
         self.load_asil_assessment(safe_load("step3_asil.json"))
 
 
-        self.load_safety_goals(safe_load("step6_safety_goals.json"))
+        self.load_safety_goals(safe_load("step7_safety_goals.json"))
         self.load_safety_requirements(safe_load("step7_safety_requirements.json"))
 
         outputs_dir = os.path.join(project_root, "rcs-llm-1/outputs")

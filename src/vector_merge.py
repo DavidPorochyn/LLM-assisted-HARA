@@ -78,15 +78,36 @@ class VectorMerger:
         str_to_index = {}
         for i, s in enumerate(input):
             str_to_index[s] = i
-        
+
+        normalized_to_index = {}
+        for i, s in enumerate(input):
+            normalized_to_index[s.lower().strip()] = i
+
         index_clusters = []
         i = 0
         for c in clusters:
             index_clusters.append([])
             for s in c:
-                index_clusters[i].append(str_to_index[s])
+                if s in str_to_index:
+                    index_clusters[i].append(str_to_index[s])
+                else:
+                    normalized_s = s.lower().strip()
+                    matched_idx = None
+
+                    if normalized_s in normalized_to_index:
+                        matched_idx = normalized_to_index[normalized_s]
+                    else:
+                        for orig, idx in normalized_to_index.items():
+                            if normalized_s in orig or orig in normalized_s:
+                                matched_idx = idx
+                                break
+
+                    if matched_idx is not None:
+                        index_clusters[i].append(matched_idx)
             i += 1
-        
+
+        index_clusters = [c for c in index_clusters if c]
+
         return index_clusters
     
     def cluster(self, input:list[str], threshold:float=0.85) -> list[list[int]]:
