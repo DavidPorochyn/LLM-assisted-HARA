@@ -210,7 +210,7 @@ st.session_state.setdefault("use_uml", False)
 
 
 with tabs[0]:
-    st.header("Step 1+2: System Definition & Persons at Risk")
+    st.header("Step 1: System Definition & Persons at Risk")
 
     st.write("**Describe your system in plain English or provide UML input.** "
              "The model will extract a structured system description and the persons at risk.")
@@ -231,7 +231,7 @@ with tabs[0]:
     col1, col2 = st.columns(2)
 
     with col1:
-        if st.button("Run Step 1+2 (Generate System + Persons)"):
+        if st.button("Run Step 1 (Generate System + Persons)"):
             desc = st.session_state.system_desc.strip()
             if not desc:
                 st.warning("Please enter a system description first.")
@@ -257,7 +257,7 @@ with tabs[0]:
                 st.success("System and persons extracted!")
 
     with col2:
-        if st.button("Save Step 1+2 Output"):
+        if st.button("Save Step 1 Output"):
             if st.session_state.system_json:
                 save_output("step1_system", st.session_state.system_json)
             if st.session_state.persons_json:
@@ -317,15 +317,15 @@ with tabs[0]:
 
 
 with tabs[1]:
-    st.header("Step 3: Hazard Identification")
-    st.write("Uses System + Persons from Step 1+2")
+    st.header("Step 2: Hazard Identification")
+    st.write("Uses System + Persons from Step 1")
 
     col1, col2 =st.columns(2)
 
     with col1:
-        if st.button("Run Step 3 (Generate Hazards)"):
+        if st.button("Run Step 2 (Generate Hazards)"):
             if not st.session_state.system_json or not st.session_state.persons_json:
-                st.warning("Please complete Step 1+2 first.")
+                st.warning("Please complete Step 1 first.")
             else:
                 with st.spinner("Generating hazards..."):
                     hz = Hazards(
@@ -383,17 +383,17 @@ with tabs[1]:
 #-----------------------------------------------------------------
 
 with tabs[2]:
-    st.header("Step 4: ASIL Determination")
+    st.header("Step 3: ASIL Determination")
     st.write("Determines ASIL (Severity, Exposure, Controllability) for the identified hazards.")
 
     col1, col2 = st.columns(2)
 
     with col1:
-        if st.button("Run Step 4 (Generate ASIL)"):
+        if st.button("Run Step 3 (Generate ASIL)"):
             if not st.session_state.system_json:
                 st.warning("Please complete Step 1 (System) first.")
             elif not st.session_state.hazards_json:
-                st.warning("Please complete Step 3 (Hazards) first.")
+                st.warning("Please complete Step 2 (Hazards) first.")
             else:
                 with st.spinner("Determining ASIL ratings..."):
                     # Instantiate the class provided in your prompt
@@ -440,12 +440,12 @@ with tabs[2]:
     )
 #-----------------------------------------------------------------
 with tabs[3]:
-    st.header("Step 5: Physical Impacts")
+    st.header("Step 4: Physical Impacts")
     st.write("Maps each hazard to the physical value causing the harm.")
 
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("Run Step 5 (Generate Physical Impacts)"):
+        if st.button("Run Step 4 (Generate Physical Impacts)"):
             if not st.session_state.hazards_json:
                 st.warning("Please generate hazards first.")
             else:
@@ -505,13 +505,13 @@ with tabs[3]:
 #-----------------------------------------------------------------
 
 with tabs[4]:
-    st.header("Step 6: Actuator Failure Modes")
+    st.header("Step 5: Actuator Failure Modes")
     st.write("Uses System, Persons, Hazards and Physical Impacts.")
 
     col1, col2 = st.columns(2)
 
     with col1:
-        if st.button("Run Step 6 (Generate Failure Modes)"):
+        if st.button("Run Step 5 (Generate Failure Modes)"):
             if not st.session_state.physical_json:
                 st.warning("Please complete previous steps first.")
             else:
@@ -575,13 +575,13 @@ with tabs[4]:
 #-----------------------------------------------------------------
 
 with tabs[5]:
-    st.header("Step 7: Safety Goals")
+    st.header("Step 6: Safety Goals")
     st.write("Determines safety goals using hazards.")
 
     col1, col2 = st.columns(2)
 
     with col1:
-        if st.button("Run Step 7 (Generate Safety Goals)"):
+        if st.button("Run Step 6 (Generate Safety Goals)"):
             if not st.session_state.hazards_json:
                 st.warning("Please complete previous steps first.")
             else:
@@ -640,13 +640,13 @@ with tabs[5]:
 #-----------------------------------------------------------------
 
 with tabs[6]:
-    st.header("Step 8: Safety Requirements")
+    st.header("Step 7: Safety Requirements")
     st.write("Uses System, actuator failure modes and safety goals.")
 
     col1, col2 = st.columns(2)
 
     with col1:
-        if st.button("Run Step 8 (Generate safety requirements)"):
+        if st.button("Run Step 7 (Generate safety requirements)"):
             if not st.session_state.physical_json:
                 st.warning("Please complete previous steps first.")
             else:

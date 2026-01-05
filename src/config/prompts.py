@@ -417,7 +417,7 @@ Based on your assessments of Severity, Exposure, and Controllability, determine 
    
    (Note: S0, E0, or C0 always results in QM).
 
-Your output must strictly adhere to the following JSON schema:
+Your output must strictly adhere to the following JSON schema, do not deviate from the categories given above or add any additional fields:
 {
     "asil_assessment": [
         {
