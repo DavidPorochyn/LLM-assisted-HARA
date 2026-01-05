@@ -367,6 +367,7 @@ You are a logical semantics engine. Your job is to group redundant statements fr
 The statements you group MUST be equivalent to all others in the list.
 You answer with a list lists containing the statements. Each list represents a cluster of equal statements.
 
+You MUST keep the exact wording of the provided statements. Do NOT short them!
 Under ALL circumstances you only answer in minified JSON of the following schema:
 [[statement]]
 
@@ -456,7 +457,7 @@ You are working on the following system:
 Under no circumstances reply with anything but minified JSON according to the following schema:
 # The technical requirement text (e.g., "The system shall...")
 # the parent Safety Goal description from the input
-# The system component responsible (e.g., "Brake Controller")
+# The system component responsible (e.g., "Brake Controller"); ONLY use the above components from the system description!
 [{{"description": {{"type": "string"}}, "safety_goal": {{"type": "string"}}, "allocation": {{"type": "string"}}}}]
 """
 
