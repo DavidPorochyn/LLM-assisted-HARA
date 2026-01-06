@@ -1,6 +1,7 @@
 import src.aisuite_client as _ai
 import src.vector_merge as _vm
 import json
+from jsonschema.exceptions import ValidationError
 import queue
 import threading
 from src.config.prompts import SAFETY_REQUIREMENTS_USER_PROMPT, SAFETY_REQUIREMENTS_SYSTEM_PROMPT, SAFETY_REQUIREMENTS_IMPROVE_PROMPT
@@ -96,7 +97,13 @@ class SafetyRequirementsGenerator():
         data = {"hazard":json.dumps(hazard), "goals":goals_str, "failures":failure_str}
         user_prompt = SAFETY_REQUIREMENTS_USER_PROMPT.format(**data)
 
-        ret = self.ai.generate_response_json(user_prompt, self.model, 1.0, system_prompt, SAFETY_REQUIREMENTS_LIST_SCHEMA)
+        for tries in range(3):
+            try:
+                ret = self.ai.generate_response_json(user_prompt, self.model, 1.0, system_prompt, SAFETY_REQUIREMENTS_LIST_SCHEMA)
+                break
+            except ValidationError:
+                continue
+
         requirement_queue.put(ret)
 
 
