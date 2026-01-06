@@ -36,3 +36,12 @@ str = [
 
 merged = merger.merge(str, threshold=0.6)
 print("\n".join(merged))
+
+print("\nScenario 3 --------------------------------\n")
+
+str = [
+    "The parking brake shall engage if the vehicle is moving and the door is not closed.",
+]
+
+merged = merger.merge(str, threshold=0.6)
+print("\n".join(merged))
