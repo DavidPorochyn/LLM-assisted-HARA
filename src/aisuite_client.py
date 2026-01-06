@@ -61,6 +61,22 @@ class AiSuiteClient:
         except Exception as e:
             print("python-dotenv not installed or ..env not found.")
 
+    def _print_token_usage(self, response, model: str):
+        """
+        Print token usage from API response to console.
+        :param response:
+        :param model:
+        :return:
+        """
+        try:
+            if hasattr(response, 'usage') and response.usage:
+                usage = response.usage
+                input_tk = getattr(usage, 'prompt_tokens', 0) or getattr(usage, 'input_tokens', 0) or 0
+                output_tk = getattr(usage, 'completion_tokens', 0) or getattr(usage, 'output_tokens', 0) or 0
+                total = input_tk + output_tk
+                print(f"[Token Usage] {model} - Input: {input_tk}, Output: {output_tk}, Total: {total}")
+        except Exception:
+            pass
 
     def generate_response(self, prompt: str, model: str, temperature: float, system_message: str):
         """
@@ -82,6 +98,7 @@ class AiSuiteClient:
             messages=messages,
             temperature=temperature
         )
+        self._print_token_usage(response, model)
         if "openai" in model.lower():
             raw_response = response.choices[0].message.content
         elif "anthropic" in model.lower():
@@ -125,6 +142,7 @@ class AiSuiteClient:
             messages=messages,
             temperature=temperature
         )
+        self._print_token_usage(response, model)
         if "openai" in model.lower():
             raw_response = response.choices[0].message.content
         elif "anthropic" in model.lower():
