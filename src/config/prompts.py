@@ -458,7 +458,7 @@ Under no circumstances reply with anything but minified JSON according to the fo
 # The technical requirement text (e.g., "The system shall...")
 # the parent Safety Goal description from the input
 # The system component responsible (e.g., "Brake Controller"); ONLY use the above components from the system description in the "compontents" table!
-[{{"description": {{"type": "string"}}, "safety_goal": {{"type": "string"}}, "allocation": {{"type": "string"}}}}]
+[{{"description": ..., "safety_goal": ..., "allocation": ...}}]
 """
 
 SAFETY_REQUIREMENTS_USER_PROMPT = """
