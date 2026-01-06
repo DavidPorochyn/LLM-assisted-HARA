@@ -3,15 +3,12 @@ import os
 import unicodedata
 import networkx as nx
 from pyvis.network import Network
-from src.vector_merge import VectorMerger
 
 class ASILGraphVisualizer:
 
-    def __init__(self, output_file= "system_visualization.html", similarity_threshold=0.9, model="openai:gpt-4o-mini"):
+    def __init__(self, output_file="system_visualization.html"):
         self.output_file = output_file
-        self.similarity_threshold = similarity_threshold
-        self._vector_merger = VectorMerger(model)
-
+        
         self.G = nx.DiGraph()
 
         self.colors = {
@@ -28,13 +25,6 @@ class ASILGraphVisualizer:
     def _add_node(self, node_id, label, title, group, shape="dot", **kwargs):
         """
         Helper to add a node if it doesn't already exist.
-        :param self:
-        :param node_id:
-        :param label:
-        :param title:
-        :param group:
-        :param shape:
-        :return:
         """
         if not self.G.has_node(node_id):
             self.G.add_node(
@@ -50,7 +40,6 @@ class ASILGraphVisualizer:
     def _normalize_string(self, s: str) -> str:
         """
         Normalize a string by replacing Unicode characters with ASCII equivalents.
-        Handles non-breaking hyphens, special quotes, etc.
         """
         if not s:
             return s
@@ -63,48 +52,22 @@ class ASILGraphVisualizer:
             normalized = normalized.replace(unicode_char, ascii_char)
         return normalized
 
-    def _find_semantic_match(self, search_term: str, candidates: list, threshold: float = None) -> str:
-        """
-        Find the best semantically matching candidate using VectorMerger's cluster function.
-
-        :param search_term: The term to search for
-        :param candidates: List of candidate strings to match against
-        :param threshold: Similarity threshold (0-1), defaults to self.similarity_threshold
-        :return: Best matching candidate or None if no match above threshold
-        """
-        if not candidates or not search_term:
-            return None
-
-        if threshold is None:
-            threshold = self.similarity_threshold
-
-        all_items = [search_term] + candidates
-        clusters = self._vector_merger.cluster(all_items, threshold)
-
-        for cluster in clusters:
-            if 0 in cluster:
-                for idx in cluster:
-                    if idx > 0:
-                        return candidates[idx - 1]
-                break
-
-        return None
-
-    def _find_node_by_group(self, search_term: str, group: str, threshold: float = None) -> str:
+    def _find_node_by_group(self, search_term: str, group: str) -> str:
         """
         Find a node ID by searching within a specific group.
-        First tries exact match, then normalized match, then falls back to semantic matching.
-
-        :param search_term: The term to search for
-        :param group: The node group to search within (e.g., 'hazard', 'person', 'component')
-        :param threshold: Similarity threshold for semantic matching
-        :return: node ID or None
+        Prioritizes:
+        1. Exact Match
+        2. Case-insensitive Match
+        3. Unambiguous Partial Match (search_term is a substring of exactly one candidate)
         """
         if not search_term:
             return None
 
+        # Check if exact match exists AND belongs to the correct group
         if self.G.has_node(search_term):
-            return search_term
+            node_data = self.G.nodes[search_term]
+            if node_data.get('group') == group:
+                return search_term
 
         candidates = [
             node_id for node_id, data in self.G.nodes(data=True)
@@ -115,23 +78,106 @@ class ASILGraphVisualizer:
             return None
 
         normalized_search = self._normalize_string(search_term)
+        normalized_search_lower = normalized_search.lower()
+        
+        # 1. Try exact normalized match
         for candidate in candidates:
             if self._normalize_string(candidate) == normalized_search:
                 return candidate
+        
+        # 2. Try case-insensitive normalized match
+        for candidate in candidates:
+            if self._normalize_string(candidate).lower() == normalized_search_lower:
+                return candidate
 
-        match = self._find_semantic_match(search_term, candidates, threshold)
-        if match:
-            print(f"Semantic match: '{search_term[:45]}...' -> '{match[:45]}...'")
-        return match
+        # 3. Try partial match (search_term inside candidate) - STRICTLY UNAMBIGUOUS
+        partial_matches = []
+        for candidate in candidates:
+            if normalized_search_lower in self._normalize_string(candidate).lower():
+                partial_matches.append(candidate)
+        
+        if len(partial_matches) == 1:
+            return partial_matches[0]
+        elif len(partial_matches) > 1:
+            print(f"Ambiguous partial match for '{search_term}': found {len(partial_matches)} candidates. Skipping link.")
+
+        return None
+    
+    def _parse_to_list(self, value):
+        """
+        Helper to ensure value is a list of strings.
+        If it's a comma-separated string, split it.
+        If it's a list, return it.
+        """
+        if not value:
+            return []
+        if isinstance(value, str):
+            return [x.strip() for x in value.split(',') if x.strip()]
+        if isinstance(value, list):
+            results = []
+            for item in value:
+                if isinstance(item, str):
+                    results.extend([x.strip() for x in item.split(',') if x.strip()])
+                elif item:
+                    results.append(str(item))
+            return results
+        return [str(value)]
+
+    def _extract_list_from_field(self, data, field_name, key_if_dict="description"):
+        """
+        Robustly extract a LIST of strings from a field.
+        Used for fields specified as Lists (e.g., person_affected, allocation).
+        """
+        value = data.get(field_name)
+        if not value:
+            return []
+        
+        items = value if isinstance(value, list) else [value]
+        
+        results = []
+        for item in items:
+            text = None
+            if isinstance(item, str):
+                text = item
+            elif isinstance(item, dict):
+                text = item.get(key_if_dict)
+            
+            if text:
+                results.extend(self._parse_to_list(text))
+                
+        return results
+
+    def _extract_single_from_field(self, data, field_name, key_if_dict="description"):
+        """
+        Robustly extract a SINGLE string from a field.
+        Used for fields specified as Single (e.g., hazard, actuator, safety_goal).
+        """
+        value = data.get(field_name)
+        if not value:
+            return None
+        
+        if isinstance(value, str):
+            return value
+        if isinstance(value, dict):
+            return value.get(key_if_dict)
+        
+        # Fallback if it's a list (take first item if user data is messy, or stringify)
+        if isinstance(value, list) and len(value) > 0:
+            item = value[0]
+            if isinstance(item, str): return item
+            if isinstance(item, dict): return item.get(key_if_dict)
+            
+        return str(value)
 
     def load_system_components(self, system_definition_json):
         """
-        Load system components from the system definition JSON.
-        :param self:
-        :param system_definition_json: The system definition as a JSON object.
-        :return: None
+        Load system components.
+        Spec: 'components' is a JSON list.
         """
-        for comp in system_definition_json.get("components", []):
+        raw_components = system_definition_json.get("components", [])
+        components = self._parse_to_list(raw_components)
+
+        for comp in components:
             self._add_node(
                 node_id=comp,
                 label=comp,
@@ -142,11 +188,13 @@ class ASILGraphVisualizer:
 
     def load_persons_at_risk(self, persons_data):
         """
-        Load persons at risk from the persons data JSON.
-        :param persons_data: The persons data as a JSON object.
-        :return: None
+        Load persons at risk.
+        Spec: 'persons_at_risk' is a JSON list.
         """
-        for person in persons_data.get("persons_at_risk", []):
+        raw_persons = persons_data.get("persons_at_risk", [])
+        persons = self._parse_to_list(raw_persons)
+
+        for person in persons:
             self._add_node(
                 node_id=person,
                 label=person,
@@ -157,16 +205,20 @@ class ASILGraphVisualizer:
 
     def load_hazards(self, hazards_data):
         """
-        Load hazards from the hazards data JSON and link to affected persons.
-        :param hazards_data: The hazards data as a JSON object.
-        :return: None
+        Load hazards.
+        Spec: 
+        - description: Single
+        - hazard_category: Single
+        - person_affected: List
         """
         hazard_list = hazards_data.get("hazard_list", [])
 
         for i, hazard in enumerate(hazard_list):
             desc = hazard.get("description", "Unknown Hazard")
             category = hazard.get("hazard_category", "General")
-            person_affected = hazard.get("person_affected")
+            
+            # List
+            persons_affected_list = self._extract_list_from_field(hazard, "person_affected")
 
             hazard_id = desc
             short_label = (desc[:40] + '..') if len(desc) > 40 else desc
@@ -179,21 +231,23 @@ class ASILGraphVisualizer:
                 shape="triangle"
             )
 
-            if person_affected:
-                matched_person = self._find_node_by_group(person_affected, "person")
+            for p in persons_affected_list:
+                matched_person = self._find_node_by_group(p, "person")
                 if matched_person:
                     self.G.add_edge(hazard_id, matched_person, title="Affects")
 
     def load_physical_hazards(self, physical_data):
         """
-        Load physical hazards from the physical data JSON and link to hazards.
-        :param physical_data: The physical hazards data as a JSON object.
-        :return: None
+        Load physical hazards.
+        Spec:
+        - physical_value: Single
+        - hazard: Single
         """
         items = physical_data.get("physical_hazards", [])
 
         for i, item in enumerate(items):
-            hazard_ref = item.get("hazard")
+            # Single
+            hazard_ref = self._extract_single_from_field(item, "hazard")
             val = item.get("physical_value")
 
             phy_id = f"PHY_{i}_{val[:10]}"
@@ -213,9 +267,12 @@ class ASILGraphVisualizer:
 
     def load_failure_modes(self, failure_data):
         """
-        Load failure modes from the failure data JSON and link to hazards and actuators.
-        :param failure_data: The failure modes data as a JSON object.
-        :return: None
+        Load failure modes.
+        Spec:
+        - failure_mode: Single
+        - failure_description: Single
+        - actuator: Single
+        - hazard: Single
         """
         if "failure_modes" in failure_data:
             items = failure_data["failure_modes"]
@@ -227,17 +284,17 @@ class ASILGraphVisualizer:
         for i, failure in enumerate(items):
             mode = failure.get("failure_mode", "Unknown Mode")
             fail_desc = failure.get("failure_description", "")
-            actuator = failure.get("actuator")
-
-            hazard_obj = failure.get("hazard", {})
-            hazard_ref = hazard_obj.get("description")
+            
+            # Singles
+            actuator_name = self._extract_single_from_field(failure, "actuator")
+            hazard_ref = self._extract_single_from_field(failure, "hazard", key_if_dict="description")
 
             fail_id = f"FM_{i}_{mode}"
 
             self._add_node(
                 node_id=fail_id,
                 label=mode,
-                title=f"<b>Failure Mode:</b> {mode}<br><b>Desc:</b> {fail_desc}<br><b>Actuator:</b> {actuator}",
+                title=f"<b>Failure Mode:</b> {mode}<br><b>Desc:</b> {fail_desc}<br><b>Actuator:</b> {actuator_name}",
                 group="failure"
             )
 
@@ -246,16 +303,18 @@ class ASILGraphVisualizer:
                 if matched_hazard:
                     self.G.add_edge(fail_id, matched_hazard, title="Causes Hazard")
 
-            if actuator:
-                matched_actuator = self._find_node_by_group(actuator, "component")
+            if actuator_name:
+                matched_actuator = self._find_node_by_group(actuator_name, "component")
                 if matched_actuator:
                     self.G.add_edge(matched_actuator, fail_id, title="Has Failure Mode")
 
     def load_asil_assessment(self, asil_data):
         """
-        Load ASIL assessments from the ASIL data JSON and link to hazards.
-        :param asil_data: The ASIL assessment data as a JSON object.
-        :return: None
+        Load ASIL.
+        Spec:
+        - hazard_description: Single
+        - asil: Single
+        - reasoning: Single
         """
         if isinstance(asil_data, list):
             items = asil_data
@@ -263,7 +322,8 @@ class ASILGraphVisualizer:
             items = asil_data.get("asil_assessment", [])
 
         for i, item in enumerate(items):
-            hazard_ref = item.get("hazard_description")
+            # Single
+            hazard_ref = self._extract_single_from_field(item, "hazard_description")
             asil_val = item.get("asil")
             reasoning = item.get("reasoning")
 
@@ -285,16 +345,17 @@ class ASILGraphVisualizer:
 
     def load_safety_goals(self, goals_data):
         """
-        Load safety goals from the goals data JSON and link to hazards.
-        :param goals_data: The safety goals data as a JSON object.
-        :return: None
+        Load Safety Goals.
+        Spec:
+        - goal_description: Single
+        - hazard: Single
         """
         items = goals_data.get("safety_goals", [])
 
         for i, goal in enumerate(items):
             desc = goal.get("goal_description")
-            hazard_obj = goal.get("hazard", {})
-            hazard_ref = hazard_obj.get("description")
+            # Single
+            hazard_ref = self._extract_single_from_field(goal, "hazard", key_if_dict="description")
 
             goal_id = f"SG_{i}"
             short_label = (desc[:30] + '..') if len(desc) > 30 else desc
@@ -315,13 +376,13 @@ class ASILGraphVisualizer:
 
     def load_safety_requirements(self, reqs_data):
         """
-        Load safety requirements from the requirements data JSON and link to safety goals and components.
-        :param reqs_data: The safety requirements data as a JSON object.
-        :return: None
+        Load Safety Requirements.
+        Spec:
+        - description: Single
+        - safety_goal: List
+        - allocation: Possibly List
         """
-
         items = reqs_data.get("safety_requirements", [])
-
 
         sg_lookup = {
             data['goal_description_raw']: node_id
@@ -331,8 +392,11 @@ class ASILGraphVisualizer:
 
         for i, req in enumerate(items):
             desc = req.get("description")
-            target_goals = req.get("safety_goal", [])
-            allocations = req.get("allocation", [])
+            
+            # List
+            target_goals = self._extract_list_from_field(req, "safety_goal")
+            # List
+            allocations = self._extract_list_from_field(req, "allocation")
 
             req_id = f"SR_{i}"
             short_label = (desc[:30] + '..') if len(desc) > 30 else desc
@@ -345,59 +409,68 @@ class ASILGraphVisualizer:
                 shape="box"
             )
 
-            for goal_text in target_goals:
-                print(f"Linking Requirement '{req_id}' to Goal: '{goal_text[:20]}...'")
-                if goal_text in sg_lookup:
-                    target_id = sg_lookup[goal_text]
-                    self.G.add_edge(req_id, target_id, title="Derives from")
-                else:
+            # Link to Safety Goals (List)
+            for target_goal in target_goals:
+                print(f"Linking Requirement '{req_id}' to Goal: '{target_goal[:20]}...'")
+                
+                matched_goal_id = None
+                
+                # 1. Exact lookup in our pre-built map
+                if target_goal in sg_lookup:
+                    matched_goal_id = sg_lookup[target_goal]
+                
+                # 2. Heuristic Matching (Normalized/Partial)
+                if not matched_goal_id:
                     goal_descriptions = list(sg_lookup.keys())
-                    normalized_goal = self._normalize_string(goal_text)
-                    matched_goal_desc = None
+                    normalized_goal = self._normalize_string(target_goal)
+                    normalized_goal_lower = normalized_goal.lower()
+                    
+                    matched_desc = None
+                    
+                    # 2a. Normalized Match
                     for gd in goal_descriptions:
                         if self._normalize_string(gd) == normalized_goal:
-                            matched_goal_desc = gd
+                            matched_desc = gd
                             break
+                    
+                    # 2b. Case-insensitive Match
+                    if not matched_desc:
+                        for gd in goal_descriptions:
+                            if self._normalize_string(gd).lower() == normalized_goal_lower:
+                                matched_desc = gd
+                                break
+                    
+                    # 2c. Partial Match
+                    if not matched_desc:
+                        partial_matches = []
+                        for gd in goal_descriptions:
+                            if normalized_goal_lower in self._normalize_string(gd).lower():
+                                partial_matches.append(gd)
+                        
+                        if len(partial_matches) == 1:
+                            matched_desc = partial_matches[0]
+                        elif len(partial_matches) > 1:
+                            print(f"Ambiguous partial match for requirement goal '{target_goal}': found {len(partial_matches)}.")
 
-                    if not matched_goal_desc:
-                        matched_goal_desc = self._find_semantic_match(goal_text, goal_descriptions)
-                        if matched_goal_desc:
-                            print(f"Semantic match: '{goal_text[:30]}...' -> '{matched_goal_desc[:30]}...'")
+                    if matched_desc:
+                        matched_goal_id = sg_lookup[matched_desc]
 
-                    if matched_goal_desc and matched_goal_desc in sg_lookup:
-                        target_id = sg_lookup[matched_goal_desc]
-                        self.G.add_edge(req_id, target_id, title="Derives from")
-                    else:
-                        print(
-                            f"Warning: Could not link Requirement '{req_id}' to Goal: '{goal_text[:20]}...' (No match found)")
-
-            for component_name in allocations:
-                component_lookup = {
-                    node_id: node_id
-                    for node_id, data in self.G.nodes(data=True)
-                    if data.get('group') == 'component'
-                }
-
-                if component_name in component_lookup:
-                    self.G.add_edge(req_id, component_name, title="Allocated to")
+                if matched_goal_id:
+                    self.G.add_edge(req_id, matched_goal_id, title="Derives from")
                 else:
-                    normalized_comp = self._normalize_string(component_name)
-                    matched_component = None
-                    for comp_id in component_lookup.keys():
-                        normalized_existing = self._normalize_string(comp_id)
-                        if normalized_existing == normalized_comp or normalized_comp in normalized_existing:
-                            matched_component = comp_id
-                            break
+                    print(f"Warning: Could not link Requirement '{req_id}' to Goal: '{target_goal[:20]}...' (No match found)")
 
-                    if matched_component:
-                        self.G.add_edge(req_id, matched_component, title="Allocated to")
-                    else:
-                        print(f"Warning: Could not link Requirement '{req_id}' to Component: '{component_name[:50]}...' (No match found)")
+            # Link to Allocations (List)
+            for component_name in allocations:
+                matched_component = self._find_node_by_group(component_name, "component")
+                if matched_component:
+                    self.G.add_edge(req_id, matched_component, title="Allocated to")
+                else:
+                     print(f"Warning: Could not link Requirement '{req_id}' to Component: '{component_name[:50]}...' (No match found)")
 
     def generate_html(self, output_path):
         """
         Generate the HTML visualization.
-        :return: None
         """
         net = Network(height="900px", width="100%", bgcolor="#222222", font_color="white", select_menu=True, cdn_resources='remote')
         net.from_nx(self.G)
@@ -432,9 +505,7 @@ class ASILGraphVisualizer:
 
     def run_pipeline_visualization(self, outputs_dir="../../outputs"):
         """
-        Run the full pipeline visualization from the outputs directory.
-        :param outputs_dir: The directory where the output JSON files are located.
-        :return:
+        Run the full pipeline visualization.
         """
         current_script_dir = os.path.dirname(os.path.abspath(__file__))
 
@@ -463,7 +534,7 @@ class ASILGraphVisualizer:
         self.load_hazards(safe_load("step3_hazards.json"))
 
         self.load_physical_hazards(safe_load("step4_physical_impacts.json"))
-        self.load_failure_modes(safe_load("step5_actuator_failures.json"))
+        self.load_failure_modes(safe_load("step5_failure_modes.json"))
         self.load_asil_assessment(safe_load("step3_asil.json"))
 
 
