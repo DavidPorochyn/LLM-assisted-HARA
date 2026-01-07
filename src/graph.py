@@ -175,7 +175,7 @@ class ASILGraphVisualizer:
         Spec: 'components' is a JSON list.
         """
         raw_components = system_definition_json.get("components", [])
-        components = self._parse_to_list(raw_components)
+        components = raw_components
 
         for comp in components:
             self._add_node(
