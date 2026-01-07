@@ -22,7 +22,7 @@ hazards = json.dumps(hazards)
 fail = ac.FailureModeGenerator("openai:gpt-5-mini", system, persons, hazards, hazards)
 
 with open(f"{script_dir}/outputs/step5_actuator_failures.json", "w") as f:
-  f.write(fail.generate(-1))
+  f.write(fail.generate(1))
 
 critique = input("Please enter your critique\n")
 

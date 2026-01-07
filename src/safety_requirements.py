@@ -1,18 +1,17 @@
 import src.aisuite_client as _ai
 import src.vector_merge as _vm
 import json
-from jsonschema.exceptions import ValidationError
 import queue
 import threading
 from src.config.prompts import SAFETY_REQUIREMENTS_USER_PROMPT, SAFETY_REQUIREMENTS_SYSTEM_PROMPT, SAFETY_REQUIREMENTS_IMPROVE_PROMPT
-from src.config.JSON_schemas import SAFETY_REQUIREMENTS_LIST_SCHEMA, SAFETY_REQUIREMENTS_FINAL_SCHEMA
+from src.config.JSON_schemas import SafetyRequirementsOutput
 
 class SafetyRequirementsGenerator():
     def __init__(self, model:str, system_description, safety_goals, actuator_failures) -> None:
         self.model = model
         self.system_description = system_description
         self.safety_goals_list = json.loads(safety_goals)["safety_goals"]
-        self.actuator_failures_list = json.loads(actuator_failures)["failure"]
+        self.actuator_failures_list = json.loads(actuator_failures)["failures"]
         self.ai = _ai.AiSuiteClient()
         self.merger = _vm.VectorMerger(model)
         self.output = ""
@@ -35,7 +34,7 @@ class SafetyRequirementsGenerator():
         
         r = []
         while not q.empty():
-            r.extend(json.loads(q.get()))
+            r.extend(json.loads(q.get())["safety_requirements"])
         
         merged = self.__merge_requirements(r)
 
@@ -44,13 +43,12 @@ class SafetyRequirementsGenerator():
 
     def improve(self, user_feedback:str) -> str:
         message = [
-        {"role":"system","content":SAFETY_REQUIREMENTS_SYSTEM_PROMPT},
         {"role":"user", "content":"[Removed for brevity]"},
         {"role":"assistant","content":self.output},
         {"role":"system","content":SAFETY_REQUIREMENTS_IMPROVE_PROMPT},
         {"role":"user","content":user_feedback}
         ]
-        output = json.loads(self.ai.generate_response_json_dict(message, self.model, 1.0, SAFETY_REQUIREMENTS_FINAL_SCHEMA))
+        output = json.loads(self.ai.generate_response_json_dict(SAFETY_REQUIREMENTS_SYSTEM_PROMPT, message, self.model, 1.0, SafetyRequirementsOutput))
         self.output = json.dumps(output)
         return self.output
 
@@ -97,12 +95,10 @@ class SafetyRequirementsGenerator():
         data = {"hazard":json.dumps(hazard), "goals":goals_str, "failures":failure_str}
         user_prompt = SAFETY_REQUIREMENTS_USER_PROMPT.format(**data)
 
-        for tries in range(3):
-            try:
-                ret = self.ai.generate_response_json(user_prompt, self.model, 1.0, system_prompt, SAFETY_REQUIREMENTS_LIST_SCHEMA)
-                break
-            except ValidationError:
-                continue
+        try:
+            ret = self.ai.generate_response_json(user_prompt, self.model, 1.0, system_prompt, SafetyRequirementsOutput)
+        except:
+            raise
 
         requirement_queue.put(ret)
 

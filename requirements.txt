@@ -6,9 +6,9 @@ google-generativeai
 mistralai
 cohere 
 python-dotenv
-jsonschema
 streamlit
 numpy
 scikit-learn
 networkx
 pyvis
+pydantic

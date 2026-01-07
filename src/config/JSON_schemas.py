@@ -1,275 +1,139 @@
-# JSON Schema for system description parsing output
-SYSTEM_DESCRIPTION_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "name": {"type": "string"},
-        "components": {"type": "array"},
-        "description": {"type": "string"},
-        "actuators": {"type": "array"},
-        "environment": {"type": "array"},
-        "people": {"type": "array"}
-    },
-    # All keys are required
-    "required": [
-        "name", 
-        "components", 
-        "description", 
-        "actuators", 
-        "environment", 
-        "people"
-    ],
-    # No other top-level keys are allowed
-    "additionalProperties": False
-}
-
-# JSON Schema for persons at risk output
-PERSONS_AT_RISK_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "persons_at_risk": {"type": "array"}
-    },
-    # This key is required
-    "required": ["persons_at_risk"],
-    # No other top-level keys are allowed
-    "additionalProperties": False
-}
+from typing import List
+from enum import Enum
+from pydantic import BaseModel, Field, ConfigDict
 
 # -------------------------------------------------------------------
-# Schema for system definition critique
+# Base Configuration
 # -------------------------------------------------------------------
-SYSTEM_DESCRIPTION_CRITIQUE_SCHEMA = {
-  "type": "object",
-  "properties": {
-    "correctness": {
-      "type": "object",
-      "properties": {
-        "score": { "type": "string" },
-        "issues": { "type": "string" }
-      },
-      "required": ["score", "issues"]
-    },
-    "specificity": {
-      "type": "object",
-      "properties": {
-        "score": { "type": "string" },
-        "issues": { "type": "string" }
-      },
-      "required": ["score", "issues"]
-    },
-    "extraction": {
-      "type": "object",
-      "properties": {
-        "score": { "type": "string" },
-        "issues": { "type": "string" }
-      },
-      "required": ["score", "issues"]
-    },
-    "overall_score": {
-      "type": "number"
-    }
-  },
-  "required": ["correctness", "specificity", "extraction", "overall_score"],
-    "additionalProperties": False
-}
-
-
+class StrictModel(BaseModel):
+    """
+    Base model that forbids extra fields, mimicking "additionalProperties": False
+    """
+    model_config = ConfigDict(extra='forbid')
 
 # -------------------------------------------------------------------
-# Re-usable definition for a single hazard object
-# Based on: {"description": "..", "person_affected":"", "hazard_category":""}
+# 1. System Description
 # -------------------------------------------------------------------
-SINGLE_HAZARD_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "description": {"type": "string"},
-        "person_affected": {"type": "string"},
-        "hazard_category": {"type": "string"}
-    },
-    "required": ["description", "person_affected", "hazard_category"],
-    "additionalProperties": False
-}
+class SystemDescription(StrictModel):
+    name: str
+    components: List[str]
+    description: str
+    actuators: List[str]
+    environment: List[str]
+    people: List[str]
 
+class PersonsAtRisk(StrictModel):
+    persons_at_risk: List[str]
 
 # -------------------------------------------------------------------
-# Schema for: {"hazard":[{"description": "..", ...}, ...]}
+# 2. System Critique
 # -------------------------------------------------------------------
-HAZARD_LIST_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "hazard_list": {
-            "type": "array",
-            "items": SINGLE_HAZARD_SCHEMA,
-            "minItems": 1
-        }
-    },
-    "required": ["hazard_list"],
-    "additionalProperties": False
-}
+class CritiqueScore(StrictModel):
+    score: str
+    issues: str
+
+class SystemDescriptionCritique(StrictModel):
+    correctness: CritiqueScore
+    specificity: CritiqueScore
+    extraction: CritiqueScore
+    overall_score: float
 
 # -------------------------------------------------------------------
-# Schema for: {"failure":[{"actuator": "...", "hazard": {...}, ...}]}
+# 3. Hazards (Re-usable components)
 # -------------------------------------------------------------------
-FAILURE_LIST_SCHEMA = {
-    "type": "array",
-    "items": {
-        "type": "object",
-        "properties": {
-            "actuator": {"type": "string"},
-            "hazard": SINGLE_HAZARD_SCHEMA,
-            "failure_description": {"type": "string"},
-            "failure_mode" : {"type": "string"}
-        },
-        "required": ["actuator", "hazard", "failure_description", "failure_mode"],
-        "additionalProperties": False
-    },
-    "minItems": 1
-}
+class SingleHazard(StrictModel):
+    description: str
+    person_affected: List[str] = Field(min_length=1)
+    hazard_category: str
+
+class HazardListOutput(StrictModel):
+    hazard_list: List[SingleHazard] = Field(min_length=1)
 
 # -------------------------------------------------------------------
-# Hazard Identification physical value impact
+# 4. Failures
 # -------------------------------------------------------------------
+class FailureItem(StrictModel):
+    actuator: str
+    hazard: SingleHazard
+    failure_description: str
+    failure_mode: str
 
-PHYSICAL_HAZARDS_SCHEMA = {
-"type": "object",
-    "properties": {
-        "physical_hazards": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "hazard": {"type": "string"},
-                    "physical_value": {"type": "string"}
-                },
-                "required": ["hazard", "physical_value"]
-            }
-        }
-    },
-    "required": ["physical_hazards"]
-}
-
-#--------------------------------------------------------------------
-# Schema for ASIL determination
-#--------------------------------------------------------------------
-
-ASIL_DETERMINATION_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "asil_assessment": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "hazard_description": {"type": "string"},
-                    "severity": {"type": "string", "enum": ["S0", "S1", "S2", "S3"]},
-                    "exposure": {"type": "string", "enum": ["E0", "E1", "E2", "E3", "E4"]},
-                    "controllability": {"type": "string", "enum": ["C0", "C1", "C2", "C3"]},
-                    "asil": {"type": "string", "enum": ["QM", "A", "B", "C", "D"]},
-                    "reasoning": {"type": "string"}
-                },
-                "required": ["hazard_description", "severity", "exposure", "controllability", "asil", "reasoning"],
-                "additionalProperties": False
-            }
-        }
-    },
-    "required": ["asil_assessment"],
-    "additionalProperties": False
-}
-# -------------------------------------------------------------------
-# Output schema for a single step of vector merging
-# -------------------------------------------------------------------
-VECTOR_MERGE_SCHEMA = {
-  "type": "array",
-  "items": {
-    "type": "array",
-    "items": {
-      "type": "string"
-    }
-  },
-  "minItems": 1
-}
+class FailureListOutput(StrictModel):
+    failures: List[FailureItem] = Field(min_length=1)
 
 # -------------------------------------------------------------------
-# Schema for safety goals
+# 5. Physical Hazards
 # -------------------------------------------------------------------
-SINGLE_SAFETY_GOAL_SCHEMA = {
-    "type" : "object",
-    "properties" : {
-        "hazard" : SINGLE_HAZARD_SCHEMA,
-        "goal_description" : {"type": "string"}
-    },
-    "required": ["hazard", "goal_description"],
-    "additionalProperties": False
-}
+class PhysicalHazardItem(StrictModel):
+    hazard: str
+    physical_value: str
 
-SAFETY_GOALS_LIST_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "safety_goals": {
-            "type": "array",
-            "items": SINGLE_SAFETY_GOAL_SCHEMA,
-            "minItems": 1
-        }
-    },
-    "required": ["safety_goals"],
-    "additionalProperties": False
-}
-
+class PhysicalHazardsOutput(StrictModel):
+    physical_hazards: List[PhysicalHazardItem]
 
 # -------------------------------------------------------------------
-# Re-usable definition for a single Safety Requirement
-# derived from a Safety Goal.
-# !IMPORTANT: This is not how the returned object looks like!
+# 6. ASIL Determination
 # -------------------------------------------------------------------
-SINGLE_SAFETY_REQUIREMENT_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "description": {"type": "string"},    # The technical requirement text (e.g., "The system shall...")
-        "safety_goal": {"type":"string"},# the parent Safety Goal 
-        "allocation": {"type": "string"},     # The system component responsible (e.g., "Brake Controller")
-    },
-    "required": ["description", "safety_goal", "allocation"],
-    "additionalProperties": False
-}
+class SeverityEnum(str, Enum):
+    S0 = "S0"
+    S1 = "S1"
+    S2 = "S2"
+    S3 = "S3"
+
+class ExposureEnum(str, Enum):
+    E0 = "E0"
+    E1 = "E1"
+    E2 = "E2"
+    E3 = "E3"
+    E4 = "E4"
+
+class ControllabilityEnum(str, Enum):
+    C0 = "C0"
+    C1 = "C1"
+    C2 = "C2"
+    C3 = "C3"
+
+class AsilLevelEnum(str, Enum):
+    QM = "QM"
+    A = "A"
+    B = "B"
+    C = "C"
+    D = "D"
+
+class AsilAssessmentItem(StrictModel):
+    hazard_description: str
+    severity: SeverityEnum
+    exposure: ExposureEnum
+    controllability: ControllabilityEnum
+    asil: AsilLevelEnum
+    reasoning: str
+
+class AsilDeterminationOutput(StrictModel):
+    asil_assessment: List[AsilAssessmentItem]
 
 # -------------------------------------------------------------------
-# Schema for the final output: {"safety_requirements": [...]}
-# !IMPORTANT: This is not how the returned object looks like!
+# 7. Vector Merge
 # -------------------------------------------------------------------
-SAFETY_REQUIREMENTS_LIST_SCHEMA = {
-    "type": "array",
-    "items": SINGLE_SAFETY_REQUIREMENT_SCHEMA,
-    "minItems": 1
-}
+class VectorMergeOutput(StrictModel):
+    merged_vectors: List[List[str]] = Field(min_length=1)
 
-SAFETY_REQUIREMENTS_FINAL_SCHEMA = SAFETY_REQUIREMENTS_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "safety_requirements": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "description": {
-                        "type": "string"
-                    },
-                    "safety_goal": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        }
-                    },
-                    "allocation": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        }
-                    }
-                },
-                "required": ["description", "safety_goal", "allocation"],
-                "additionalProperties": False
-            }
-        }
-    },
-    "required": ["safety_requirements"],
-    "additionalProperties": False
-}
+# -------------------------------------------------------------------
+# 8. Safety Goals
+# -------------------------------------------------------------------
+class SingleSafetyGoal(StrictModel):
+    hazard: SingleHazard
+    goal_description: str
+
+class SafetyGoalsListOutput(StrictModel):
+    safety_goals: List[SingleSafetyGoal] = Field(min_length=1)
+
+# -------------------------------------------------------------------
+# 9. Safety Requirements
+# -------------------------------------------------------------------
+class SingleSafetyRequirement(StrictModel):
+    description: str
+    safety_goal: List[str]
+    allocation: List[str]
+
+class SafetyRequirementsOutput(StrictModel):
+    safety_requirements: List[SingleSafetyRequirement]

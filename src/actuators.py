@@ -1,6 +1,6 @@
 import src.aisuite_client as ai
 from src.config.prompts import ACTUATOR_SYSTEM_PROMPT, ACTUATOR_USER_PROMPT, ACTUATOR_IMPROVE_PROMPT
-from src.config.JSON_schemas import FAILURE_LIST_SCHEMA
+from src.config.JSON_schemas import FailureListOutput
 import json
 import threading
 import queue as q
@@ -48,12 +48,11 @@ class FailureModeGenerator():
     for t in threads:
       t.join()
 
-    f = []
+    f = json.loads(failures.get())
     while not failures.empty():
-      f.extend(json.loads(failures.get()))
+      f.update(json.loads(failures.get()))
 
-    output = {"failure":f}
-    self.output = json.dumps(output)
+    self.output = json.dumps(f)
 
     return self.output
 
@@ -69,18 +68,17 @@ class FailureModeGenerator():
 
     data = {"system": self.system, "guide_phrases": guide_phrases}
     prompt = ACTUATOR_USER_PROMPT.format(**data)
-    output = self.ai.generate_response_json(prompt, self.model, 1, ACTUATOR_SYSTEM_PROMPT, FAILURE_LIST_SCHEMA)
+    output = self.ai.generate_response_json(prompt, self.model, 1, ACTUATOR_SYSTEM_PROMPT, FailureListOutput)
     result_queue.put(output)
 
   def improve(self, user_feedback:str) -> str:
     message = [
-      {"role":"system","content":ACTUATOR_SYSTEM_PROMPT},
       {"role":"user", "content":self.full_prompt},
       {"role":"assistant","content":self.output},
       {"role":"system","content":ACTUATOR_IMPROVE_PROMPT},
       {"role":"user","content":user_feedback}
     ]
-    f = json.loads(self.ai.generate_response_json_dict(message, self.model, 1.0, FAILURE_LIST_SCHEMA))
+    f = json.loads(self.ai.generate_response_json_dict(ACTUATOR_SYSTEM_PROMPT, message, self.model, 1.0, FailureListOutput))
     output = {"failure": f}
     self.output = json.dumps(output)
     return self.output

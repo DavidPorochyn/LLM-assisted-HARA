@@ -1,5 +1,5 @@
 import src.aisuite_client as ai
-import src.config.JSON_schemas as schemas
+from src.config.JSON_schemas import SafetyGoalsListOutput
 import src.config.prompts as prompts
 import json
 
@@ -31,12 +31,8 @@ class SafetyGoals:
             "hazards": json.dumps(hazards_list)
         }
 
-        output_json_str = self.ai.generate_response(prompts.SAFETY_GOALS_USER_PROMPT.format(**data), "openai:gpt-5-mini", 1, prompts.SAFETY_GOALS_SYSTEM_PROMPT)
-
-        try: 
-            valid_json_string = ai.check_json_validity(output_json_str, schemas.SAFETY_GOALS_LIST_SCHEMA)
-            self.output = valid_json_string
-
+        try:
+            self.output = self.ai.generate_response_json(prompts.SAFETY_GOALS_USER_PROMPT.format(**data), "openai:gpt-5-mini", 1, prompts.SAFETY_GOALS_SYSTEM_PROMPT, SafetyGoalsListOutput)
         except Exception as e: 
             print(f"--- FAILED VALIDATION for Safety Goals ---")
             print(f"Error: {e}")
@@ -54,19 +50,16 @@ class SafetyGoals:
 
         user_prompt = prompts.SAFETY_GOALS_IMPROVE_USER_PROMPT.format(**data)
 
-        improved_output = self.ai.generate_response(
-            user_prompt, 
-            "openai:gpt-5-mini", 
-            1, 
-            prompts.SAFETY_GOALS_IMPROVE_SYSTEM_PROMPT
-        )
-
-        try: 
-            valid_json_string = ai.check_json_validity(improved_output, schemas.SAFETY_GOALS_LIST_SCHEMA)
-            self.output = valid_json_string
-
+        try:
+            self.output = self.ai.generate_response_json(
+                user_prompt, 
+                "openai:gpt-5-mini", 
+                1, 
+                prompts.SAFETY_GOALS_IMPROVE_SYSTEM_PROMPT,
+                SafetyGoalsListOutput
+            )
         except Exception as e: 
             print("--- IMPROVEMENT FAILED VALIDATION ---")
             print(f"Error: {e}")
 
-        return improved_output
+        return self.output

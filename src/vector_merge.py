@@ -2,7 +2,7 @@ from openai import OpenAI as _OpenAi
 import numpy as _np
 from src.aisuite_client import AiSuiteClient as _AiSuiteClient
 from src.config.prompts import VECTOR_MERGE_SYSTEM_PROMPT
-from src.config.JSON_schemas import VECTOR_MERGE_SCHEMA
+from src.config.JSON_schemas import VectorMergeOutput
 import json as _json
 import queue as _q
 import threading as _t
@@ -68,7 +68,7 @@ class VectorMerger:
     def __merge_similar(self, cluster:list[str], queue:_q.Queue):
         try:
             prompt = "[\"" + "\",\"".join(cluster) + "\"]"
-            res = self.client.generate_response_json(prompt, self.model, 1, VECTOR_MERGE_SYSTEM_PROMPT, VECTOR_MERGE_SCHEMA)
+            res = self.client.generate_response_json(prompt, self.model, 1, VECTOR_MERGE_SYSTEM_PROMPT, VectorMergeOutput)
             res = _json.loads(res)
             queue.put(list(res))
         except (_json.JSONDecodeError, Exception) as e:

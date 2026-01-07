@@ -1,37 +1,29 @@
 import aisuite as ai
+from src.config.JSON_schemas import StrictModel
+from pydantic import ValidationError
 import json
-from jsonschema import validate, ValidationError
 
-
-def check_json_validity(json_string: str, schema: dict):
+def check_json_validity(json_string: str, schema: type[StrictModel]):
     """
-    Parses a JSON string and validates it against a given JSON schema.
+    Parses a JSON string and validates it against a given pydantic model.
     
     Args:
         json_string: The raw JSON string to parse and validate.
-        schema: A valid JSON Schema (dict) to validate against.
+        object: A pydantic model
 
     Returns:
         The original json_string if valid, or raises an error if invalid.
     """
     try:
         # 1. Parse the JSON string into a Python object
-        data = json.loads(json_string)
+        data = schema.model_validate_json(json_string)
 
-    except json.JSONDecodeError as e:
+    except Exception as e:
         # Handle cases where the string isn't even valid JSON
         raise
 
-    try:
-        # 2. Validate the parsed data against the JSON Schema
-        validate(instance=data, schema=schema)
-        
-        # If validation succeeds:
-        return json_string
 
-    except ValidationError as e:
-        # Handle cases where the JSON is valid, but the schema doesn't match
-        raise
+    return data.model_dump_json()
 
 def strip_markdown(raw_text: str) -> str:
     """
@@ -49,7 +41,6 @@ def strip_markdown(raw_text: str) -> str:
     return "\n".join(lines)
 
 class AiSuiteClient:
-
 
     def __init__(self):
         self.client = ai.Client()
@@ -109,7 +100,7 @@ class AiSuiteClient:
         return raw_response
 
 
-    def generate_response_json(self, prompt: str, model: str, temperature: float, system_message: str, schema: dict):
+    def generate_response_json(self, prompt: str, model: str, temperature: float, system_message: str, schema: type[StrictModel]):
         """
         Same as generate_response, but with validation against a JSON schema.
 
@@ -121,12 +112,13 @@ class AiSuiteClient:
 
         :return: The original json_string if valid, or raises an error if invalid.
         """
-        raw_response = self.generate_response(prompt, model, temperature, system_message)
 
-        return check_json_validity(raw_response, schema)
+        messages = [
+            {"role": "user", "content": prompt}
+        ]
+        return self.generate_response_json_dict(system_message, messages, model, temperature, schema)
 
-
-    def generate_response_json_dict(self, messages: list[dict[str, str]], model: str, temperature: float, schema: dict):
+    def generate_response_json_dict(self, system_message:str, messages: list[dict[str, str]], model: str, temperature: float, schema: type[StrictModel]):
         """
         Same as generate_response_json, but allows a list of dictionaries as a user message to accommodate for few-shot messages.
 
@@ -137,19 +129,46 @@ class AiSuiteClient:
 
         :return: The original json_string if valid, or raises an error if invalid.
         """
+
+        def sanitize(response):
+            if "openai" in model.lower():
+                return response.choices[0].message.content
+            elif "anthropic" in model.lower():
+                raw_response_with_markdown = response.choices[0].message.content
+                return strip_markdown(raw_response_with_markdown)
+            else:
+                return response.choices[0].message.content
+
+        system_message += f"\nAnswer ONLY in minified JSON according to the following schema:\n{schema.model_json_schema()}"
+
+        messages.insert(0, {"role": "system", "content": system_message})
+
         response = self.client.chat.completions.create(
             model=model,
             messages=messages,
             temperature=temperature
         )
+        raw_response = sanitize(response)
         self._print_token_usage(response, model)
-        if "openai" in model.lower():
-            raw_response = response.choices[0].message.content
-        elif "anthropic" in model.lower():
-            raw_response_with_markdown = response.choices[0].message.content
-            raw_response = strip_markdown(raw_response_with_markdown)
-        else:
-            raw_response = response.choices[0].message.content
-        return check_json_validity(raw_response, schema)
+
+        for _ in range(10):
+                try:
+                    return check_json_validity(raw_response, schema)
+                except (ValidationError, json.JSONDecodeError) as e:
+                    error_message = 'There was an error while parsing the answer:\n'
+                    if isinstance(e, ValidationError):
+                        # Format Pydantic errors into a concise list
+                        for err in e.errors():
+                            loc = ".".join(str(x) for x in err['loc'])
+                            msg = err['msg']
+                            error_message += f"- Field '{loc}': {msg}\n"
+                    else:
+                        # Handle raw JSON syntax errors (missing brackets, etc.)
+                        error_message += f"{str(e)}"
+                    fix_message = "Fix the error and respond ONLY with the corrected minified JSON"
+                    fix_prompt = raw_response + error_message + fix_message
+                    raw_response = self.generate_response(fix_prompt, model, temperature, system_message)
+
+        raise
 
 

@@ -620,9 +620,8 @@ with tabs[5]:
             else:
                 with st.spinner("Improving safety goals..."):
                     fm = SafetyGoals(
-                        model=DEFAULT_MODEL,
                         system_description=st.session_state.system_json,
-                        hazards=st.session_state.hazards_json,
+                        hazards_json=st.session_state.hazards_json,
                     )
                     fm.output = prev
                     improved = fm.improve(user_feedback=fb)

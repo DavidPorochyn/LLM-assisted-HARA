@@ -1,5 +1,5 @@
 import src.aisuite_client as ai
-import src.config.JSON_schemas as schemas
+from src.config.JSON_schemas import HazardListOutput
 import src.config.prompts as prompts
 import json
 
@@ -30,14 +30,11 @@ class Hazards:
             data["category_name"] = category
             system_prompt = prompts.HAZARDS_SYSTEM_PROMPT.format(**data)
             user_prompt = prompts.HAZARDS_USER_PROMPT.format(**data)
-            output_json_str = self.ai.generate_response(user_prompt, "openai:gpt-5-mini", 1, prompts.HAZARDS_SYSTEM_PROMPT)
-
-            try: 
-                valid_json_string = ai.check_json_validity(output_json_str, schemas.HAZARD_LIST_SCHEMA)
-                hazard_data = json.loads(valid_json_string)
-                if "hazard_list" in hazard_data and isinstance(hazard_data["hazard_list"], list):
-                    all_hazards.extend(hazard_data["hazard_list"])
-
+            output_json_str = ""
+            try:
+                output_json_str = self.ai.generate_response_json(user_prompt, "openai:gpt-5-mini", 1, prompts.HAZARDS_SYSTEM_PROMPT, HazardListOutput)
+                hazard_data = json.loads(output_json_str)
+                all_hazards.extend(hazard_data["hazard_list"])
             except Exception as e: 
                 print(f"--- FAILED VALIDATION for category: {category} ---")
                 print(f"Error: {e}")
@@ -57,14 +54,12 @@ class Hazards:
             "persons": self.persons
         }
         user_prompt = prompts.HAZARDS_IMPROVE_USER_PROMPT.format(**data)
-        improved_output = self.ai.generate_response(user_prompt, "openai:gpt-5-mini", 1, prompts.HAZARDS_IMPROVE_SYSTEM_PROMPT)
-        try: 
-            valid_json_string = ai.check_json_validity(improved_output, schemas.HAZARD_LIST_SCHEMA)
-            self.output = valid_json_string
-        
+        try:
+            improved_output = self.ai.generate_response_json(user_prompt, "openai:gpt-5-mini", 1, prompts.HAZARDS_IMPROVE_SYSTEM_PROMPT, HazardListOutput)
+            self.output = improved_output
         except Exception as e: 
             print("--- IMPROVEMENT FAILED VALIDATION ---")
             print(f"Error: {e}")
             print("Keeping previous output due to validation failure.")
         
-        return improved_output
+        return self.output

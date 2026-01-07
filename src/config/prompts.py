@@ -49,17 +49,11 @@ REASONING PROCESS:
 3. Consider both direct and indirect interactions, as well as who could be affected by the system's operation or failure.
 4. Take into account the persons listed in the system description and other stakeholders.
 5. Ensure the list is comprehensive and relevant to the system's operation.
-
-Strictly provide your answer in the following JSON format:
-{{
-    "persons_at_risk": [string]
-}}
 """
 
 SYSTEM_PROMPT_PARSING_UML = """
     You are a safety engineering expert specialized in extracting system descriptions from textual renditions of UML diagrams for HARA analysis.
-    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
-    Fields: name (string), components (string []), description (string), actuators (string[]), environment (string[]), people (string[]).
+    You strictly generate outputs in JSON format, never output any prose. 
 """
 
 # Prompt for turning text based uml to structured json
@@ -73,23 +67,11 @@ USER_PROMPT_PARSING_UML = """
     4. Environment: A list of environments where the system operates.
     5. People: A list of people who may interact with or be affected by the system.
     6. Description: A brief description of the system's purpose and functionality.
-    
-    Provide your answer strictly in the following JSON format:
-    {
-        "name": "string",
-        "components": ["string"],
-        "description": "string",
-        "actuators": ["string"],
-        "environment": ["string"],
-        "people": ["string"]
-        }
-    
 """
 
 SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT = """
     You are a safety engineering expert specializing in reviewing and evaluating the quality of a system definition for HARA analysis.
-    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
-    Fields: correctness (dict), specificity (dict), extraction (dict), overall score (float)
+    You strictly generate outputs in JSON format, never output any prose. 
 """
 
 SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT = """
@@ -105,14 +87,6 @@ SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT = """
     3. EXTRACTION: Was all the relevant information from the user input captured?
     
     Rate each criteria out of 10 and provide a overall score out of 10 and return then in JSON format according to the following schema:
-    
-    OUTPUT: 
-    {{
-        "correctness": {{"score": string, "issues": string }},
-        "specificity": {{"score": string, "issues": string }},
-        "extraction": {{"score": string, "issues": string }},
-        "overall_score": float
-    }}
 """
 
 ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT = """
@@ -130,23 +104,11 @@ ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT = """
         - Keeps correct information from current JSON
         - Extracts any missed details from original input
         - Makes descriptions more specific
-        
-    Provide your answer strictly in the following JSON format:
-    {{
-        "name": "string",
-        "components": ["string"],
-        "description": "string",
-        "actuators": ["string"],
-        "environment": ["string"],
-        "people": ["string"]
-        }}
-        Return only JSON according to the specified schema, no prose.
 """
 
 IMPROVEMENT_SYSTEM_PROMPT = """
     You are an assistant improving a HARA analysis based on reviewer feedback.
-    You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
-    Fields: name (string), components (string []), description (string), actuators (string[]), environment (string[]), people (string[]).
+    You strictly generate outputs in JSON format, never output any prose. 
 """
 
 IMPROVEMENT_USER_PROMPT = """
@@ -157,16 +119,6 @@ IMPROVEMENT_USER_PROMPT = """
     {feedback}
     
     Improve the analysis accordingly.
-    Provide your answer strictly in the following JSON format:
-    {{
-        "name": "string",
-        "components": ["string"],
-        "description": "string",
-        "actuators": ["string"],
-        "environment": ["string"],
-        "people": ["string"]
-        }}
-        Return only JSON according to the specified schema, no prose.
 """
 #---------------------------------------------------------------------------------------------------------------------------------------
 
@@ -197,13 +149,6 @@ HAZARDS_USER_PROMPT="""
     7. For the value of the "hazard_category" key in the JSON output, **YOU MUST USE THE EXACT WORD: {category_name}** (e.g., if analyzing 'electrical', use only 'electrical').
     8. Use the guide phrase ONLY for internal reasoning. It MUST NOT appear in the final output in any form:
         "How could the <<system>> harm a <<role>> through <<harm>>?"
-
-    Strictly provide your answer in the following JSON format:
-    {{
-        "hazard_list": [{{"description": string, 
-                            "person_affected": string, 
-                            "hazard_category": string}}]
-    }}
 """
 
 HAZARDS_IMPROVE_SYSTEM_PROMPT = """
@@ -226,13 +171,6 @@ HAZARDS_IMPROVE_USER_PROMPT = """
     {feedback}
 
     Please improve the analysis accordingly.
-
-    Strictly provide your answer in the following JSON format:
-    {{
-        "hazard_list": [{{"description": string, 
-                            "person_affected": string, 
-                            "hazard_category": string}}]
-    }}
 """
 
 
@@ -277,8 +215,6 @@ For EACH hazard, determine:
 - physical_value: which physical quantity the system influences so that the harm can happen
 - impact_class: short class label like "moving mass", "rotating parts", "electric potential",
                 "temperature", "pressure", "chemical concentration", etc.
-
-Return ONLY a JSON object with one field "physical_hazards", which is an array of these objects.
 """
 
 PHYSICAL_IMPROVE_SYSTEM_PROMPT = """
@@ -340,10 +276,6 @@ Format:
 Do not repeat the inputs.
 Do not add any conversational text, explanations, or justifications.
 Do not ask for further information.
-
-Your response MUST be a minified JSON of the actuator failure modes following the following schema:
-
-[{"actuator”: "...”, "hazard”: {"description": "...","person_affected": "...","hazard_category": "..."}, "failure_description”: "...”, "failure_mode": "..."}]
 
 Make sure to keep the content of the hazard field exactly the same as in the input, but adhere to the provided schema.
 """
@@ -416,20 +348,6 @@ Based on your assessments of Severity, Exposure, and Controllability, determine 
    | S3E4 | B  | C  | D  |
    
    (Note: S0, E0, or C0 always results in QM).
-
-Your output must strictly adhere to the following JSON schema, do not deviate from the categories given above or add any additional fields:
-{
-    "asil_assessment": [
-        {
-            "hazard_description": "string",
-            "severity": "string",
-            "exposure": "string",
-            "controllability": "string",
-            "asil": "string",
-            "reasoning": "string"
-        }
-    ]
-}
 """
 
 ASIL_USER_PROMPT = """
@@ -454,11 +372,9 @@ You are working on the following system:
 {system}
 -----------------------------------------
 
-# The technical requirement text (e.g., "The system shall...")
-# the parent Safety Goal description from the input (not a list)
-# The system component responsible (e.g., "Brake Controller"); ONLY use the above components from the system description in the "compontents" table!
-Answer ONLY in correct minified-JSON in the following format:
-[{{"description": ..., "safety_goal": ..., "allocation": ...}}]
+# description: The technical requirement text (e.g., "The system shall...")
+# safety_goal: the parent Safety Goal description from the input (not a list)
+# allocation: The system component responsible (e.g., "Brake Controller"); ONLY use the above components from the system description in the "compontents" table!
 """
 
 SAFETY_REQUIREMENTS_USER_PROMPT = """
@@ -497,20 +413,6 @@ SAFETY_GOALS_USER_PROMPT = """
     4. Use requirement phrasing (e.g., "The system must prevent...", "The system must ensure...").
     5. Do not invent new hazards; strictly process the input list.
     6. Copy the original hazard object exactly into the "hazard" field of the output structure.
-
-    Strictly provide your answer in the following JSON format:
-    {{
-        "safety_goals": [
-            {{
-                "hazard": {{
-                    "description": string, 
-                    "person_affected": string, 
-                    "hazard_category": string
-                }}, 
-                "goal_description": string
-            }}
-        ]
-    }}
 """
 
 SAFETY_GOALS_IMPROVE_SYSTEM_PROMPT = """
@@ -533,18 +435,4 @@ SAFETY_GOALS_IMPROVE_USER_PROMPT = """
 
     Please improve the 'goal_description' fields accordingly. 
     Ensure the 'hazard' objects inside remain unchanged and strictly match the original data.
-
-    Strictly provide your answer in the following JSON format:
-    {{
-        "safety_goals": [
-            {{
-                "hazard": {{
-                    "description": string, 
-                    "person_affected": string, 
-                    "hazard_category": string
-                }}, 
-                "goal_description": string
-            }}
-        ]
-    }}
 """

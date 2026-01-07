@@ -1,6 +1,6 @@
 import json
 from json import JSONDecodeError
-from jsonschema import ValidationError
+from pydantic import ValidationError
 
 from src.config.prompts import (FEW_SHOT_PROMPT_PARSING, PERSONS_SYSTEM_PROMPT, PERSONS_USER_PROMPT,
                                 SYSTEM_PROMPT_PARSING_UML, USER_PROMPT_PARSING_UML,
@@ -8,8 +8,7 @@ from src.config.prompts import (FEW_SHOT_PROMPT_PARSING, PERSONS_SYSTEM_PROMPT, 
                                 SYSTEM_DEFINITION_CRITIQUE_USER_PROMPT, ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT,
                                 IMPROVEMENT_SYSTEM_PROMPT, IMPROVEMENT_USER_PROMPT)
 from src.aisuite_client import AiSuiteClient
-from src.config.JSON_schemas import SYSTEM_DESCRIPTION_SCHEMA, PERSONS_AT_RISK_SCHEMA, \
-    SYSTEM_DESCRIPTION_CRITIQUE_SCHEMA
+from src.config.JSON_schemas import SystemDescription, PersonsAtRisk, SystemDescriptionCritique
 
 
 class SystemDefinition:
@@ -27,10 +26,10 @@ class SystemDefinition:
         messages = FEW_SHOT_PROMPT_PARSING.copy()
         messages.append({"role": "user", "content": f"System: {description}"})
         try:
-            response = self.client.generate_response_json_dict(messages,
+            response = self.client.generate_response_json_dict("", messages,
                                                                model=model,
                                                                temperature=1,
-                                                               schema=SYSTEM_DESCRIPTION_SCHEMA)
+                                                               schema=SystemDescription)
             return response
         except (JSONDecodeError, ValidationError) as e:
             raise
@@ -49,7 +48,7 @@ class SystemDefinition:
                                                           model=model,
                                                           temperature=1,
                                                           prompt=user_prompt,
-                                                          schema=SYSTEM_DESCRIPTION_SCHEMA)
+                                                          schema=SystemDescription)
             return response
         except (JSONDecodeError, ValidationError) as e:
             raise
@@ -70,7 +69,7 @@ class SystemDefinition:
                                                           model=model,
                                                           temperature=1,
                                                           system_message=PERSONS_SYSTEM_PROMPT,
-                                                          schema=PERSONS_AT_RISK_SCHEMA
+                                                          schema=PersonsAtRisk
                                                           )
             return response
         except (JSONDecodeError, ValidationError) as e:
@@ -109,7 +108,7 @@ class SystemDefinition:
                                                           model=model,
                                                           temperature=1,
                                                           system_message=SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT,
-                                                          schema=SYSTEM_DESCRIPTION_CRITIQUE_SCHEMA)
+                                                          schema=SystemDescriptionCritique)
             return response
         except (JSONDecodeError, ValidationError) as e:
             raise
@@ -130,7 +129,7 @@ class SystemDefinition:
                                                           model=model,
                                                           temperature=1,
                                                           system_message=IMPROVEMENT_SYSTEM_PROMPT,
-                                                          schema=SYSTEM_DESCRIPTION_SCHEMA
+                                                          schema=SystemDescription
                                                           )
             return response
         except (JSONDecodeError, ValidationError) as e:
@@ -166,6 +165,6 @@ class SystemDefinition:
                                                           model=model,
                                                           temperature=1,
                                                           system_message=json.dumps(FEW_SHOT_PROMPT_PARSING[0]),
-                                                          schema=SYSTEM_DESCRIPTION_SCHEMA
+                                                          schema=SystemDescription
                                                           )
         return description_dict

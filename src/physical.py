@@ -1,16 +1,13 @@
 import src.aisuite_client as ai
-from src.config.JSON_schemas import  PHYSICAL_HAZARDS_SCHEMA
+from src.config.JSON_schemas import  PhysicalHazardsOutput
 from src.config.prompts import   (
     PHYSICAL_SYSTEM_PROMPT,
     PHYSICAL_USER_PROMPT,
 PHYSICAL_IMPROVE_USER_PROMPT,
 PHYSICAL_IMPROVE_SYSTEM_PROMPT,
 )
-persons = "general Person, maintainance Worker, Bystander, Cleaning Personell"
-
 
 class PhysicalImpactIdentifier:
-
 
     def __init__(self, system_description: str, persons: str, hazards: str):
         self.system = system_description
@@ -32,7 +29,7 @@ class PhysicalImpactIdentifier:
             model="openai:gpt-5-mini",
             temperature=1.0,
             system_message=PHYSICAL_SYSTEM_PROMPT,
-            schema=PHYSICAL_HAZARDS_SCHEMA,
+            schema=PhysicalHazardsOutput,
         )
         return self.output
 
@@ -44,7 +41,6 @@ class PhysicalImpactIdentifier:
         )
 
         messages = [
-            {"role": "system", "content": PHYSICAL_SYSTEM_PROMPT},
             {"role": "user", "content": base_prompt},
             {"role": "assistant", "content": self.output or "{}"},
             {"role": "system", "content": PHYSICAL_IMPROVE_SYSTEM_PROMPT},
@@ -58,10 +54,11 @@ class PhysicalImpactIdentifier:
         ]
 
         self.output = self.ai.generate_response_json_dict(
+            PHYSICAL_SYSTEM_PROMPT,
             messages=messages,
             model="openai:gpt-5-mini",
             temperature=1.0,
-            schema=PHYSICAL_HAZARDS_SCHEMA,
+            schema=PhysicalHazardsOutput,
         )
         return self.output
 

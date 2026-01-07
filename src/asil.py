@@ -2,10 +2,10 @@ import json
 import threading
 import queue as q
 from json import JSONDecodeError
-from jsonschema import ValidationError
 from src.aisuite_client import AiSuiteClient
+from pydantic import ValidationError
 from src.config.prompts import (ASIL_SYSTEM_PROMPT, ASIL_USER_PROMPT)
-from src.config.JSON_schemas import ASIL_DETERMINATION_SCHEMA
+from src.config.JSON_schemas import AsilDeterminationOutput
 
 
 
@@ -33,7 +33,7 @@ class ASILDetermination:
                 model=self.model,
                 temperature=1.0,
                 system_message=ASIL_SYSTEM_PROMPT,
-                schema=ASIL_DETERMINATION_SCHEMA,
+                schema=AsilDeterminationOutput,
             )
             result_queue.put(json.loads(output))
 
