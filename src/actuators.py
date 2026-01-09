@@ -79,6 +79,5 @@ class FailureModeGenerator():
       {"role":"user","content":user_feedback}
     ]
     f = json.loads(self.ai.generate_response_json_dict(ACTUATOR_SYSTEM_PROMPT, message, self.model, 1.0, FailureListOutput))
-    output = {"failure": f}
-    self.output = json.dumps(output)
+    self.output = json.dumps(f)
     return self.output
