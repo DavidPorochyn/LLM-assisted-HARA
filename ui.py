@@ -4,6 +4,11 @@ import os
 import pandas as pd
 import streamlit as st
 
+
+from src.state import get_step, set_step
+from src.sanatize import sanatize_system, sanatize_hazards,sanatize_asil, sanatize_physical_impacts, sanatize_failures
+from src.editors import edit_string_list, debug_json, edit_records_table
+
 from src.aisuite_client import AiSuiteClient
 from src.asil import ASILDetermination
 from src.system_definition import SystemDefinition
@@ -26,14 +31,22 @@ def pretty_json(text: str) -> str:
 
   #helper to test ui faster
 def load_json_fallback(session_key: str, file_path: str, default="{}"):
+    v = st.session_state.get(session_key)
 
-    if st.session_state.get(session_key):
-        return json.loads(st.session_state[session_key])
-    elif os.path.exists(file_path):
+    if isinstance(v, (dict, list)):
+        return v
+
+    if isinstance(v, str) and v.strip():
+        try:
+            return json.loads(v)
+        except json.JSONDecodeError:
+            pass
+
+    if os.path.exists(file_path):
         with open(file_path, "r") as f:
             return json.load(f)
-    else:
-        return json.loads(default)
+
+    return json.loads(default)
 
 
 
@@ -249,11 +262,15 @@ with tabs[0]:
                 else:
                     sys_dict = raw
 
-                st.session_state.system_json = json.dumps(sys_dict, indent=2)
-                st.session_state.persons_json = json.dumps(
-                    {"persons_at_risk": sys_dict.get("people", [])},
-                    indent=2
-                )
+              #  st.session_state.system_json = json.dumps(sys_dict, indent=2)
+               # st.session_state.persons_json = json.dumps(
+                  #  {"persons_at_risk": sys_dict.get("people", [])},
+                 #   indent=2
+                #)
+
+                system = sanatize_system(sys_dict)
+                set_step("system_json", system)
+                set_step("persons_json", {"persons_at_risk": system.get("people", [])})
                 st.success("System and persons extracted!")
 
     with col2:
@@ -306,12 +323,34 @@ with tabs[0]:
                     st.success("System improved.")
                     st.rerun()
 
-    st.subheader("System JSON")
-    st.session_state.system_json = st.text_area(
-        "System JSON",
-        value=pretty_json(st.session_state.system_json),
-        height=300,
-    )
+    #st.subheader("System JSON")
+   # st.session_state.system_json = st.text_area(
+       # "System JSON",
+      #  value=pretty_json(st.session_state.system_json),
+     #   height=300,
+    #)
+
+    st.subheader("intermediate result")
+    system = get_step("system_json", default={}, sanitize=sanatize_system)
+
+    with st.form("system_edit_form", border=True):
+        c1, c2 = st.columns(2)
+        with c1:
+            system["components"] = edit_string_list("Components", system["components"], key="sys_components")
+            system["actuators"] = edit_string_list("Actuators", system["actuators"], key="sys_actuators")
+        with c2:
+            system["environment"] = edit_string_list("Environment", system["environment"], key="sys_environment")
+            system["people"] = edit_string_list("People at Risk", system["people"], key="sys_people")
+
+        submitted = st.form_submit_button("Save edits")
+        if submitted:
+            system = sanatize_system(system)
+            set_step("system_json", system)
+            set_step("persons_json", {"persons_at_risk": system["people"]})
+            st.success("Saved.")
+            st.rerun()
+
+    debug_json(system)
 
 #-------------------------------------
 
@@ -373,11 +412,32 @@ with tabs[1]:
                 st.success("Hazards improved.")
                 st.rerun()
 
-    st.subheader("Hazards Output (editable)")
-    st.session_state.hazards_json = st.text_area(
-        "Hazards",
-        value=pretty_json(st.session_state.hazards_json),
-        height=300,)
+    st.subheader("Intermidiate Results")
+
+    hazards_obj = get_step("hazards_json", default=[], sanitize=sanatize_hazards)
+
+    col_config = {
+        "hazard_id": st.column_config.TextColumn("ID", width="small", disabled=True),
+        "description": st.column_config.TextColumn("Description", width="large"),
+        "hazard_category": st.column_config.TextColumn("Category", width="medium"),
+        "person_affected": st.column_config.TextColumn("Person affected", width="medium"),
+    }
+
+    with st.form("hazards_edit_form", border=True):
+        updated = edit_records_table(
+            "Hazards",
+            hazards_obj,
+            columns=["hazard_id", "description", "hazard_category", "person_affected"],
+            key="hazards_editor",
+            column_config=col_config,
+        )
+        submitted = st.form_submit_button("Save edits")
+        if submitted:
+            set_step("hazards_json", sanatize_hazards(updated))
+            st.success("Saved.")
+            st.rerun()
+
+    debug_json(hazards_obj, label="Raw Hazards JSON (debug)")
 
 
 #-----------------------------------------------------------------
@@ -386,121 +446,241 @@ with tabs[2]:
     st.header("Step 3: ASIL Determination")
     st.write("Determines ASIL (Severity, Exposure, Controllability) for the identified hazards.")
 
+
+    system_obj = get_step("system_json", default={}, sanitize=sanatize_system)
+    hazards_obj = get_step("hazards_json", default=[], sanitize=sanatize_hazards)
+
     col1, col2 = st.columns(2)
 
     with col1:
         if st.button("Run Step 3 (Generate ASIL)"):
-            if not st.session_state.system_json:
+            if not system_obj or not system_obj.get("name"):
                 st.warning("Please complete Step 1 (System) first.")
-            elif not st.session_state.hazards_json:
+            elif not hazards_obj:
                 st.warning("Please complete Step 2 (Hazards) first.")
             else:
                 with st.spinner("Determining ASIL ratings..."):
-                    # Instantiate the class provided in your prompt
                     ad = ASILDetermination(
-                        system_description=st.session_state.system_json,
-                        hazards=st.session_state.hazards_json,
+                        system_description=json.dumps(system_obj),
+                        hazards=json.dumps({"hazard_list": hazards_obj}),
                         model=DEFAULT_MODEL
                     )
                     out = ad.generate()
 
-                st.session_state.asil_json = pretty_json(out)
+
+                asil_obj = sanatize_asil(out)
+                set_step("asil_json", asil_obj)
                 st.success("ASIL ratings generated!")
+                st.rerun()
 
     with col2:
         if st.button("Save ASIL Output"):
-            if st.session_state.asil_json:
-                save_output("step3_asil", st.session_state.asil_json)
+            asil_obj = get_step("asil_json", default=[], sanitize=sanatize_asil)
+            if asil_obj:
+                save_output("step3_asil", json.dumps(asil_obj, indent=2))
+                st.success("Saved.")
+            else:
+                st.warning("Nothing to save yet.")
 
-    st.subheader("ASIL Output (editable)")
-
-    if st.session_state.asil_json:
-        try:
-            asil_data = json.loads(st.session_state.asil_json)
-            if isinstance(asil_data, list):
-                st.dataframe(
-                    pd.DataFrame(asil_data),
-                    width="stretch",
-                    hide_index=True,
-                    column_config={
-                        "hazard_id": "ID",
-                        "severity": "S",
-                        "exposure": "E",
-                        "controllability": "C",
-                        "asil": "ASIL"
-                    }
-                )
-        except json.JSONDecodeError:
-            pass
-
-    st.session_state.asil_json = st.text_area(
-        "ASIL JSON",
-        value=st.session_state.asil_json,
-        height=300,
+    # ---------- Improve Step ----------
+    st.subheader("Improve ASIL")
+    st.session_state.asil_feedback = st.text_area(
+        "Feedback for ASIL (optional)",
+        value=st.session_state.get("asil_feedback", ""),
+        height=120,
+        placeholder="E.g. adjust S/E/C, correct ASIL, improve reasoning..."
     )
+
+    col_a, col_b = st.columns([1, 1])
+    with col_a:
+        if st.button("Improve ASIL"):
+            asil_prev = get_step("asil_json", default=[], sanitize=sanatize_asil)
+            fb = (st.session_state.get("asil_feedback") or "").strip()
+
+            if not asil_prev:
+                st.warning("Generate ASIL first before improving.")
+            elif not fb:
+                st.warning("Enter feedback or leave section unused to skip.")
+            else:
+                with st.spinner("Improving ASIL ratings..."):
+                    ad = ASILDetermination(
+                        system_description=json.dumps(system_obj),
+                        hazards=json.dumps({"hazard_list": hazards_obj}),
+                        model=DEFAULT_MODEL
+                    )
+
+
+    # ---------- Intermediate Results (UI) ----------
+    st.subheader("Intermediate Results")
+
+    asil_obj = get_step("asil_json", default=[], sanitize=sanatize_asil)
+
+    col_config = {
+        "hazard_description": st.column_config.TextColumn("Hazard", width="large"),
+        "severity": st.column_config.TextColumn("S", width="small"),
+        "exposure": st.column_config.TextColumn("E", width="small"),
+        "controllability": st.column_config.TextColumn("C", width="small"),
+        "asil": st.column_config.TextColumn("ASIL", width="small"),
+        "reasoning": st.column_config.TextColumn("Reasoning", width="large"),
+    }
+
+    with st.form("asil_edit_form", border=True):
+        updated = edit_records_table(
+            "ASIL Table",
+            asil_obj,
+            columns=["hazard_id", "hazard_description", "severity", "exposure", "controllability", "asil", "reasoning"],
+            key="asil_editor",
+            column_config=col_config,
+        )
+        submitted = st.form_submit_button("Save edits")
+        if submitted:
+            set_step("asil_json", sanatize_asil(updated))
+            st.success("Saved.")
+            st.rerun()
+
+    debug_json(asil_obj, label="Raw ASIL JSON (debug)")
+
+
 #-----------------------------------------------------------------
 with tabs[3]:
     st.header("Step 4: Physical Impacts")
     st.write("Maps each hazard to the physical value causing the harm.")
 
+    system_obj  = get_step("system_json",  default={}, sanitize=sanatize_system)
+    persons_obj = get_step("persons_json", default={}, sanitize=lambda x: x if isinstance(x, dict) else {})
+    hazards_obj = get_step("hazards_json", default=[], sanitize=sanatize_hazards)
+
     col1, col2 = st.columns(2)
+
     with col1:
         if st.button("Run Step 4 (Generate Physical Impacts)"):
-            if not st.session_state.hazards_json:
-                st.warning("Please generate hazards first.")
+            if not system_obj or not system_obj.get("name"):
+                st.warning("Please complete Step 1 (System) first.")
+            elif not hazards_obj:
+                st.warning("Please complete Step 2 (Hazards) first.")
             else:
                 with st.spinner("Generating physical impacts..."):
                     pm = PhysicalImpactIdentifier(
-                        system_description=st.session_state.system_json,
-                        persons=st.session_state.persons_json,
-                        hazards=st.session_state.hazards_json,
+                        system_description=json.dumps(system_obj),
+                        persons=json.dumps(persons_obj),
+                        hazards=json.dumps({"hazard_list": hazards_obj}),
                     )
                     out = pm.generate()
-                st.session_state.physical_json = out
+
+                phys = sanatize_physical_impacts(out)
+
+                set_step("physical_json", phys)
                 st.success("Physical impacts generated!")
+                st.rerun()
 
     with col2:
         if st.button("Save Physical Impacts Output"):
-            if st.session_state.physical_json:
-                save_output("step4_physical_impacts", st.session_state.physical_json)
+            phys_obj = get_step("physical_json", default=[], sanitize=sanatize_physical_impacts)
+            if phys_obj:
+                save_output("step4_physical_impacts", json.dumps(phys_obj, indent=2))
+                st.success("Saved.")
+            else:
+                st.warning("Nothing to save yet.")
 
-    # Optional improvement step for Physical Impacts
+    # -------- Improve Step --------
     st.subheader("Improve Physical Impacts")
     st.session_state.physical_feedback = st.text_area(
         "Feedback for physical impacts (optional)",
-        value=st.session_state.physical_feedback,
+        value=st.session_state.get("physical_feedback", ""),
         height=120,
         placeholder="E.g. Correct physical_value, adjust impact_class, add missing hazards..."
     )
 
-    col_ph_a, col_ph_b = st.columns([1,1])
-    with col_ph_a:
-        if st.button("Improve Physical Impacts"):
-            prev = (st.session_state.physical_json or "").strip()
-            fb = (st.session_state.physical_feedback or "").strip()
-            if not prev:
-                st.warning("Generate physical impacts first before improving.")
-            elif not fb:
-                st.warning("Enter feedback or leave section unused to skip.")
-            else:
-                with st.spinner("Improving physical impacts..."):
-                    pm = PhysicalImpactIdentifier(
-                        system_description=st.session_state.system_json,
-                        persons=st.session_state.persons_json,
-                        hazards=st.session_state.hazards_json,
-                    )
-                    pm.output = prev
-                    improved = pm.improve(user_feedback=fb)
-                st.session_state.physical_json = pretty_json(improved)
-                st.success("Physical impacts improved.")
-                st.rerun()
+    if st.button("Improve Physical Impacts"):
+        prev = get_step("physical_json", default=[], sanitize=sanatize_physical_impacts)
+        fb = (st.session_state.get("physical_feedback") or "").strip()
 
-    st.subheader("Physical Impacts")
-    st.session_state.physical_json = st.text_area(
-        "Physical Impacts JSON",
-        value=pretty_json(st.session_state.physical_json),
-        height=300,
-    )
+        if not prev:
+            st.warning("Generate physical impacts first before improving.")
+        elif not fb:
+            st.warning("Enter feedback or leave section unused to skip.")
+        else:
+            with st.spinner("Improving physical impacts..."):
+                pm = PhysicalImpactIdentifier(
+                    system_description=json.dumps(system_obj),
+                    persons=json.dumps(persons_obj),
+                    hazards=json.dumps({"hazard_list": hazards_obj}),
+                )
+                pm.output = json.dumps({"physical_hazards": prev}, indent=2)
+                improved = pm.improve(user_feedback=fb)
+
+            phys = sanatize_physical_impacts(improved)
+
+            set_step("physical_json", phys)
+            st.success("Physical impacts improved.")
+            st.rerun()
+
+    # -------- Intermediate Results --------
+    # -------- Intermediate Results --------
+    st.subheader("Intermediate Results")
+
+    physical_obj = get_step("physical_json", default=[], sanitize=sanatize_physical_impacts)
+
+    if not physical_obj:
+        st.subheader("")
+    else:
+        # Build a stable ID per row (prefer hazard_id if present)
+        view = []
+        for i, r in enumerate(physical_obj):
+            row_id = (r.get("hazard_id") or "").strip() or f"row_{i}"
+
+            hazard = (r.get("hazard") or "").strip()
+            harm = (r.get("harm_description") or "").strip()
+
+            view.append({
+                "_row_id": row_id,  # internal stable id
+                "hazard": hazard[:80] + ("…" if len(hazard) > 80 else ""),
+                "harm_description": harm[:80] + ("…" if len(harm) > 80 else ""),
+                "physical_value": (r.get("physical_value") or "").strip(),
+                "impact_class": (r.get("impact_class") or "").strip(),
+            })
+
+        # IMPORTANT: change key if you changed columns, otherwise Streamlit may keep old layout!
+        updated = st.data_editor(
+            view,
+            use_container_width=True,
+            hide_index=True,
+            num_rows="fixed",
+            column_config={
+                "_row_id": st.column_config.TextColumn("Row", width="small", disabled=True),
+                "hazard": st.column_config.TextColumn("Hazard", width="medium", disabled=True),
+                "harm_description": st.column_config.TextColumn("Harm", width="medium", disabled=True),
+                "physical_value": st.column_config.TextColumn("Physical value", width="medium"),
+                "impact_class": st.column_config.TextColumn("Impact class", width="small"),
+            },
+            key="physical_editor_v2",  # <-- NEW KEY (fixes your current UI issue)
+        )
+
+        if st.button("Save edits", key="physical_save_v2"):
+            # map edits back by stable id (NOT by index)
+            upd_by_id = {row["_row_id"]: row for row in updated}
+
+            for i, r in enumerate(physical_obj):
+                row_id = (r.get("hazard_id") or "").strip() or f"row_{i}"
+                u = upd_by_id.get(row_id)
+                if not u:
+                    continue
+                r["physical_value"] = (u.get("physical_value") or "").strip()
+                r["impact_class"] = (u.get("impact_class") or "").strip()
+
+            set_step("physical_json", sanatize_physical_impacts(physical_obj))
+            st.success("Saved.")
+            st.rerun()
+
+        with st.expander("Show full text (read-only)"):
+            for i, r in enumerate(physical_obj):
+                st.markdown(f"**{i} — Hazard**")
+                st.write(r.get("hazard", ""))
+                st.markdown("**Harm**")
+                st.write(r.get("harm_description", ""))
+                st.markdown("---")
+
+        debug_json(physical_obj, label="Raw Physical Impacts JSON (debug)")
 
 #-----------------------------------------------------------------
 
@@ -508,69 +688,134 @@ with tabs[4]:
     st.header("Step 5: Actuator Failure Modes")
     st.write("Uses System, Persons, Hazards and Physical Impacts.")
 
+    system_obj  = get_step("system_json", default={}, sanitize=sanatize_system)
+    persons_obj = get_step("persons_json", default={}, sanitize=lambda x: x if isinstance(x, dict) else {})
+    hazards_obj = get_step("hazards_json", default=[], sanitize=sanatize_hazards)
+    physical_obj = get_step("physical_json", default=[], sanitize=sanatize_physical_impacts)
+
     col1, col2 = st.columns(2)
 
     with col1:
         if st.button("Run Step 5 (Generate Failure Modes)"):
-            if not st.session_state.physical_json:
-                st.warning("Please complete previous steps first.")
+            if not system_obj or not system_obj.get("name"):
+                st.warning("Please complete Step 1 (System) first.")
+            elif not hazards_obj:
+                st.warning("Please complete Step 2 (Hazards) first.")
+            elif not physical_obj:
+                st.warning("Please complete Step 4 (Physical Impacts) first.")
             else:
                 with st.spinner("Generating failure modes..."):
                     fm = FailureModeGenerator(
                         model=DEFAULT_MODEL,
-                        system_description=st.session_state.system_json,
-                        persons=st.session_state.persons_json,
-                        hazards=st.session_state.hazards_json,
-                        physical_hazards=st.session_state.physical_json,
+                        system_description=json.dumps(system_obj),
+                        persons=json.dumps(persons_obj),
+                        hazards=json.dumps({"hazard_list": hazards_obj}),
+                        physical_hazards=json.dumps({"physical_hazards": physical_obj}),
                     )
-                    out = fm.generate(5)   # ALWAYS full batch
-                st.session_state.failures_json = out
+                    out = fm.generate(5)
+
+                failures = sanatize_failures(out)
+                set_step("failures_json", failures)
                 st.success("Failure modes generated!")
+                st.rerun()
 
     with col2:
         if st.button("Save Failure Modes Output"):
-            if st.session_state.failures_json:
-                save_output("step5_failure_modes", st.session_state.failures_json)
+            failures = get_step("failures_json", default=[], sanitize=sanatize_failures)
+            if failures:
+                save_output("step5_failure_modes", json.dumps(failures, indent=2))
+                st.success("Saved.")
+            else:
+                st.warning("Nothing to save yet.")
 
-    # Optional improvement step for Failure Modes
+    # -------- Improve Step --------
     st.subheader("Improve Failure Modes")
     st.session_state.failures_feedback = st.text_area(
         "Feedback for failure modes (optional)",
-        value=st.session_state.failures_feedback,
+        value=st.session_state.get("failures_feedback", ""),
         height=120,
         placeholder="E.g. Remove irrelevant modes, add missing actuators, fix failure_mode labels..."
     )
 
-    col_fm_a, col_fm_b = st.columns([1,1])
-    with col_fm_a:
-        if st.button("Improve Failure Modes"):
-            prev = (st.session_state.failures_json or "").strip()
-            fb = (st.session_state.failures_feedback or "").strip()
-            if not prev:
-                st.warning("Generate failure modes first before improving.")
-            elif not fb:
-                st.warning("Enter feedback or leave section unused to skip.")
-            else:
-                with st.spinner("Improving failure modes..."):
-                    fm = FailureModeGenerator(
-                        model=DEFAULT_MODEL,
-                        system_description=st.session_state.system_json,
-                        persons=st.session_state.persons_json,
-                        hazards=st.session_state.hazards_json,
-                        physical_hazards=st.session_state.physical_json,
-                    )
-                    fm.output = prev
-                    improved = fm.improve(user_feedback=fb)
-                st.session_state.failures_json = pretty_json(improved)
-                st.success("Failure modes improved.")
-                st.rerun()
+    if st.button("Improve Failure Modes"):
+        prev = get_step("failures_json", default=[], sanitize=sanatize_failures)
+        fb = (st.session_state.get("failures_feedback") or "").strip()
 
-    st.subheader("Failure Modes")
-    st.session_state.failures_json = st.text_area(
-        "Failure Modes JSON",
-        value=pretty_json(st.session_state.failures_json),
-        height=350,
-    )
+        if not prev:
+            st.warning("Generate failure modes first before improving.")
+        elif not fb:
+            st.warning("Enter feedback or leave section unused to skip.")
+        else:
+            with st.spinner("Improving failure modes..."):
+                fm = FailureModeGenerator(
+                    model=DEFAULT_MODEL,
+                    system_description=json.dumps(system_obj),
+                    persons=json.dumps(persons_obj),
+                    hazards=json.dumps({"hazard_list": hazards_obj}),
+                    physical_hazards=json.dumps({"physical_hazards": physical_obj}),
+                )
+                fm.output = json.dumps({"failure": prev}, indent=2)
+                improved = fm.improve(user_feedback=fb)
+
+            failures = sanatize_failures(improved)
+            set_step("failures_json", failures)
+            st.success("Failure modes improved.")
+            st.rerun()
+
+    # -------- Intermediate Results --------
+    st.subheader("Intermediate Results")
+    failures_obj = get_step("failures_json", default=[], sanitize=sanatize_failures)
+
+    if not failures_obj:
+        st.info("No failure modes yet.")
+    else:
+        # shorten long hazard text for table readability
+        view = []
+        for r in failures_obj:
+            hz = (r.get("hazard_description") or "").strip()
+            view.append({
+                "actuator": r.get("actuator", ""),
+                "failure_mode": r.get("failure_mode", ""),
+                "failure_description": r.get("failure_description", ""),
+                "hazard_description": hz[:120] + ("…" if len(hz) > 120 else ""),
+                "hazard_category": r.get("hazard_category", ""),
+                "person_affected": r.get("person_affected", ""),
+            })
+
+        updated = st.data_editor(
+            view,
+            use_container_width=True,
+            hide_index=True,
+            num_rows="fixed",
+            column_config={
+                "actuator": st.column_config.TextColumn("Actuator", width="medium"),
+                "failure_mode": st.column_config.TextColumn("Failure mode", width="small"),
+                "failure_description": st.column_config.TextColumn("Failure description", width="large"),
+                "hazard_description": st.column_config.TextColumn("Hazard", width="large", disabled=True),
+                "hazard_category": st.column_config.TextColumn("Category", width="small", disabled=True),
+                "person_affected": st.column_config.TextColumn("Person", width="small", disabled=True),
+            },
+            key="failures_editor",
+        )
+
+        if st.button("Save edits", key="failures_save"):
+            # write back only editable fields
+            for i in range(len(failures_obj)):
+                failures_obj[i]["actuator"] = (updated[i].get("actuator") or "").strip()
+                failures_obj[i]["failure_mode"] = (updated[i].get("failure_mode") or "").strip()
+                failures_obj[i]["failure_description"] = (updated[i].get("failure_description") or "").strip()
+
+            set_step("failures_json", sanatize_failures(failures_obj))
+            st.success("Saved.")
+            st.rerun()
+
+        with st.expander("Show full hazard text (read-only)"):
+            for i, r in enumerate(failures_obj):
+                st.markdown(f"**{i} — Hazard**")
+                st.write(r.get("hazard_description", ""))
+                st.markdown("---")
+
+    debug_json(failures_obj, label="Raw Failure Modes JSON (debug)")
 
 #-----------------------------------------------------------------
 
