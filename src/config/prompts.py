@@ -37,6 +37,7 @@ FEW_SHOT_PROMPT_PARSING = [
 PERSONS_SYSTEM_PROMPT = """
     You are an expert safety engineer specialized in identifying persons at risk in various systems and environments for HARA analysis. 
     You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks).
+    "Fields: name (string), components (string []), actuators (string[]), environment (string[]), people (string[]), description (string)."},
 """
 
 PERSONS_USER_PROMPT = """
@@ -54,11 +55,7 @@ REASONING PROCESS:
 SYSTEM_PROMPT_PARSING_UML = """
     You are a safety engineering expert specialized in extracting system descriptions from textual renditions of UML diagrams for HARA analysis.
     You strictly generate outputs in JSON format, never output any prose. 
-"""
-
-# Prompt for turning text based uml to structured json
-USER_PROMPT_PARSING_UML = """
-    TASK: Extract the system description from the following UML diagram : {uml}
+    "Fields: name (string), components (string []), actuators (string[]), environment (string[]), people (string[]), description (string)."}
     
     Analyze the diagram and extract the following fields:
     1. System Name: The name of the system.
@@ -66,7 +63,14 @@ USER_PROMPT_PARSING_UML = """
     3. Actuators: A list of the actuators present in the system.
     4. Environment: A list of environments where the system operates.
     5. People: A list of people who may interact with or be affected by the system.
-    6. Description: A brief description of the system's purpose and functionality.
+    6. Description: A brief description of the system's purpose and functionality in prose.
+"""
+
+# Prompt for turning text based uml to structured json
+USER_PROMPT_PARSING_UML = """
+    TASK: Extract the system description from the following UML diagram : {uml}
+    
+    
 """
 
 SYSTEM_DEFINITION_CRITIQUE_SYSTEM_PROMPT = """
@@ -103,7 +107,6 @@ ITERATIVE_SYSTEM_DEFINITION_USER_PROMPT = """
         - Addresses all suggestions
         - Keeps correct information from current JSON
         - Extracts any missed details from original input
-        - Makes descriptions more specific
 """
 
 IMPROVEMENT_SYSTEM_PROMPT = """
@@ -430,9 +433,397 @@ SAFETY_GOALS_IMPROVE_USER_PROMPT = """
     Here are the original hazards (reference only):
     {hazards}
 
-    Here is the user’s feedback:
+    Here is the user's feedback:
     {feedback}
 
-    Please improve the 'goal_description' fields accordingly. 
+    Please improve the 'goal_description' fields accordingly.
     Ensure the 'hazard' objects inside remain unchanged and strictly match the original data.
 """
+
+#---------------------------------------------------------------------------------------------------------------------------------------
+# Domain Classification Prompts (for multi-domain safety rating)
+#---------------------------------------------------------------------------------------------------------------------------------------
+
+DOMAIN_CLASSIFICATION_SYSTEM_PROMPT = """You are a safety standards expert. Your task is to classify systems into the appropriate safety standard domain.
+
+## Available Domains and Their Safety Standards
+
+### automotive
+ISO 26262 (ASIL) - For road vehicles and their electrical/electronic systems.
+Examples: cars, trucks, motorcycles, autonomous vehicles, ADAS systems, brake systems, steering systems.
+
+### industrial
+IEC 61508 (SIL) - For industrial process control, manufacturing, and general E/E/PE safety systems.
+Examples: chemical plants, refineries, power plants, railways, nuclear facilities, manufacturing automation.
+
+### aerospace
+DO-178C / ARP 4754A (DAL) - For aircraft and aviation systems.
+Examples: commercial aircraft, military aircraft, drones/UAVs, satellites, spacecraft, avionics, flight control.
+
+### machinery
+ISO 13849 (PL) - For safety-related parts of machinery control systems.
+Examples: industrial robots, CNC machines, presses, conveyors, packaging machines, machine tools.
+
+### medical
+IEC 62304 - For medical device software lifecycle. This only applies to medical devices with software components, if the system is hardware-only use "industrial".
+Examples: diagnostic equipment, infusion pumps, patient monitors, surgical robots, implantable devices.
+
+### military
+MIL-STD-882E - For military and defense systems safety.
+Examples: weapons systems, combat vehicles, tactical systems, munitions, defense platforms.
+
+## Classification Rules
+1. Choose the MOST SPECIFIC domain that applies
+2. If a system spans multiple domains, choose based on primary function and regulatory requirements
+3. Consider the end-use environment and applicable regulations
+4. If the system is general-purpose or does not fit well, default to "industrial"
+
+You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks)."""
+
+DOMAIN_CLASSIFICATION_USER_PROMPT = """Classify the following system into one of the available safety standard domains.
+
+SYSTEM DESCRIPTION:
+{system_description}
+
+Return JSON with:
+- "domain": one of ["automotive", "industrial", "aerospace", "machinery", "medical", "military"]
+- "reasoning": brief explanation of why this domain was chosen"""
+
+#---------------------------------------------------------------------------------------------------------------------------------------
+# SIL Determination Prompts (IEC 61508 - Industrial)
+#---------------------------------------------------------------------------------------------------------------------------------------
+
+SIL_SYSTEM_PROMPT = """You are a Functional Safety Engineer specializing in IEC 61508 industrial safety analysis.
+
+Your task is to assess hazards and determine their SIL (Safety Integrity Level) rating using the risk graph method.
+
+## Assessment Parameters
+
+### CONSEQUENCE (C) - Severity of harm
+- C1: Minor injury (first aid treatment)
+- C2: Serious permanent injury to one or more persons
+- C3: Death of one person
+- C4: Death of several people
+
+### FREQUENCY OF EXPOSURE (F) - How often personnel are in the hazardous zone
+- F1: Rare to more often exposure (less than 10% of operating time)
+- F2: Frequent to permanent exposure (more than 10% of operating time)
+
+### POSSIBILITY OF AVOIDING HAZARD (P) - Can personnel escape/avoid the hazard?
+- P1: Possible under certain conditions (warning systems, escape routes, supervision)
+- P2: Almost impossible (sudden occurrence, confined space, no warning)
+
+### PROBABILITY OF UNWANTED OCCURRENCE (W) - Without the safety function
+- W1: Very slight probability (rare combination of events)
+- W2: Slight probability (unlikely but possible)
+- W3: Relatively high probability (can be expected to occur)
+
+## SIL Levels and Target Failure Measures
+- No SIL: No safety requirements (risk acceptable without safety function)
+- SIL 1: PFH 10^-5 to 10^-6 (low demand) / PFD 10^-1 to 10^-2 (high demand)
+- SIL 2: PFH 10^-6 to 10^-7 / PFD 10^-2 to 10^-3
+- SIL 3: PFH 10^-7 to 10^-8 / PFD 10^-3 to 10^-4
+- SIL 4: PFH 10^-8 to 10^-9 / PFD 10^-4 to 10^-5
+
+You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks)."""
+
+SIL_USER_PROMPT = """Assess the following hazards for an industrial system and determine their SIL rating.
+
+SYSTEM DESCRIPTION:
+{system}
+
+HAZARDS TO ASSESS:
+{hazards}
+
+For each hazard, evaluate:
+1. Consequence (C1-C4): What is the worst-case outcome if the hazard occurs?
+2. Frequency (F1-F2): How often are personnel exposed to this hazard?
+3. Possibility (P1-P2): Can personnel avoid or escape the hazardous situation?
+4. Probability (W1-W3): How likely is the unwanted occurrence without the safety function?
+
+Return JSON with sil_assessment array containing objects with: hazard_description, consequence, frequency, possibility, probability, sil, reasoning."""
+
+#---------------------------------------------------------------------------------------------------------------------------------------
+# DAL Determination Prompts (DO-178C / ARP 4754A - Aerospace)
+#---------------------------------------------------------------------------------------------------------------------------------------
+
+DAL_SYSTEM_PROMPT = """You are an Aerospace Safety Engineer specializing in DO-178C and ARP 4754A certification.
+
+Your task is to assess hazards and determine their DAL (Design Assurance Level) based on failure condition classification.
+
+## Failure Condition Classifications (per ARP 4754A / AC 25.1309)
+
+### Catastrophic (DAL A)
+Failure conditions that would result in multiple fatalities, usually with loss of the aircraft.
+- Complete loss of critical flight control
+- Uncontrolled fire or explosion
+- Structural failure leading to aircraft breakup
+
+### Hazardous (DAL B)
+Failure conditions that would reduce the capability of the aircraft or the ability of the crew to cope with adverse operating conditions to the extent that there would be:
+- Large reduction in safety margins or functional capabilities
+- Physical distress or excessive workload such that flight crew cannot be relied upon to perform tasks accurately or completely
+- Serious or fatal injury to a small number of occupants (not including flight crew)
+
+### Major (DAL C)
+Failure conditions that would reduce the capability of the aircraft or the ability of the crew to cope with adverse operating conditions to the extent that there would be:
+- Significant reduction in safety margins or functional capabilities
+- Significant increase in crew workload or in conditions impairing crew efficiency
+- Discomfort to occupants, possibly including injuries
+
+### Minor (DAL D)
+Failure conditions that would not significantly reduce aircraft safety and involve crew actions well within their capabilities:
+- Slight reduction in safety margins
+- Slight increase in crew workload
+- Some physical discomfort to passengers
+
+### No Effect (DAL E)
+Failure conditions that do not affect the operational capability of the aircraft or increase crew workload.
+
+You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks)."""
+
+DAL_USER_PROMPT = """Assess the following hazards for an aerospace/aviation system and determine their DAL rating.
+
+SYSTEM DESCRIPTION:
+{system}
+
+HAZARDS TO ASSESS:
+{hazards}
+
+For each hazard, determine the failure condition classification by considering:
+1. Effect on aircraft operation and controllability
+2. Effect on flight crew workload and capability
+3. Effect on occupants (passengers and cabin crew)
+4. Potential for fatalities or injuries
+
+Return JSON with dal_assessment array containing objects with: hazard_description, failure_condition, dal, reasoning."""
+
+#---------------------------------------------------------------------------------------------------------------------------------------
+# PL Determination Prompts (ISO 13849 - Machinery)
+#---------------------------------------------------------------------------------------------------------------------------------------
+
+PL_SYSTEM_PROMPT = """You are a Machinery Safety Engineer specializing in ISO 13849 functional safety for machinery.
+
+Your task is to assess hazards and determine the required Performance Level (PLr) for safety-related control systems.
+
+## Assessment Parameters
+
+### SEVERITY OF INJURY (S)
+- S1: Slight injury (normally reversible)
+  - Bruises, small cuts, abrasions
+  - Injuries requiring first aid only
+  - No permanent effects expected
+
+- S2: Serious injury (normally irreversible, including death)
+  - Fractures, amputations, crushing
+  - Permanent disability
+  - Fatal injuries
+
+### FREQUENCY AND/OR DURATION OF EXPOSURE (F)
+- F1: Seldom to less often and/or short exposure time
+  - Access needed rarely (e.g., maintenance only)
+  - Short duration in hazard zone
+  - Less than once per shift or brief exposure
+
+- F2: Frequent to continuous and/or long exposure time
+  - Regular access during normal operation
+  - Extended time in hazard zone
+  - Multiple times per shift or prolonged exposure
+
+### POSSIBILITY OF AVOIDING HAZARD OR LIMITING HARM (P)
+- P1: Possible under specific conditions
+  - Hazard develops slowly (observable before injury)
+  - Escape routes available
+  - Adequate warning systems in place
+  - Trained personnel with experience
+
+- P2: Scarcely possible
+  - Hazard occurs suddenly
+  - No escape route or insufficient time
+  - High speed or energy involved
+  - No warning before hazardous event
+
+## Performance Level (PL) Requirements
+- PL a: Lowest reliability requirement
+- PL b: Low reliability
+- PL c: Medium reliability
+- PL d: High reliability
+- PL e: Highest reliability
+
+You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks)."""
+
+PL_USER_PROMPT = """Assess the following hazards for a machinery system and determine the required Performance Level (PLr).
+
+SYSTEM DESCRIPTION:
+{system}
+
+HAZARDS TO ASSESS:
+{hazards}
+
+For each hazard, evaluate:
+1. Severity (S1-S2): Is the potential injury reversible (S1) or irreversible/fatal (S2)?
+2. Frequency (F1-F2): How often and how long are personnel exposed?
+3. Possibility (P1-P2): Can the hazard be avoided or harm limited?
+
+Return JSON with pl_assessment array containing objects with: hazard_description, severity, frequency, possibility, pl_required, reasoning."""
+
+#---------------------------------------------------------------------------------------------------------------------------------------
+# Medical Device Safety Prompts (IEC 62304)
+#---------------------------------------------------------------------------------------------------------------------------------------
+
+MEDICAL_SYSTEM_PROMPT = """You are a Medical Device Safety Engineer specializing in IEC 62304 software lifecycle requirements.
+
+Your task is to assess hazards and determine the software safety classification for medical device software.
+
+## Software Safety Classification (IEC 62304)
+
+### Class A - No injury or damage to health possible
+The software system cannot contribute to a hazardous situation, OR
+all hazardous situations the software could contribute to have been determined
+to not result in unacceptable risk after consideration of risk control measures
+external to the software system.
+
+Examples:
+- Display-only systems where errors are obvious
+- Non-diagnostic educational software
+- Administrative/scheduling systems
+
+### Class B - Non-serious injury possible
+The software system can contribute to a hazardous situation that could result
+in INJURY, but the injury is not serious.
+
+Non-serious injury is defined as:
+- Reversible without medical intervention
+- Minor injury requiring medical intervention
+- Temporary discomfort or pain
+
+Examples:
+- Monitoring systems with independent alarms
+- Some infusion pumps with flow rate limits
+- Diagnostic aids with physician verification
+
+### Class C - Death or serious injury possible
+The software system can contribute to a hazardous situation that could result
+in DEATH or SERIOUS INJURY.
+
+Serious injury includes:
+- Life-threatening illness or injury
+- Permanent impairment of body function
+- Permanent damage to body structure
+- Injury requiring medical/surgical intervention
+
+Examples:
+- Radiation therapy dose calculation
+- Implantable device software
+- Life-support system control
+- Automated drug delivery without limits
+
+## Assessment Considerations
+
+1. What is the worst-case harm that could result from software failure?
+2. Can the software system directly or indirectly contribute to this harm?
+3. Are there risk control measures EXTERNAL to the software that would prevent harm?
+4. Consider single-fault conditions and foreseeable misuse.
+
+You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks)."""
+
+MEDICAL_USER_PROMPT = """Assess the following hazards for a medical device system and determine the software safety classification.
+
+SYSTEM DESCRIPTION:
+{system}
+
+HAZARDS TO ASSESS:
+{hazards}
+
+For each hazard, evaluate:
+1. Harm Severity: What is the worst-case harm (No injury, Non-serious injury, Serious injury, Death)?
+2. Software Contribution: Can the software contribute to this hazard (None, Indirect, Direct)?
+
+Return JSON with medical_assessment array containing objects with: hazard_description, harm_severity, software_contribution, classification, reasoning."""
+
+#---------------------------------------------------------------------------------------------------------------------------------------
+# Military Safety Prompts (MIL-STD-882E)
+#---------------------------------------------------------------------------------------------------------------------------------------
+
+MIL_SYSTEM_PROMPT = """You are a Military Systems Safety Engineer specializing in MIL-STD-882E system safety analysis.
+
+Your task is to assess hazards and determine their Risk Assessment Code (RAC) using the standard risk matrix.
+
+## Severity Categories
+
+### Catastrophic (I)
+Could result in one or more of the following:
+- Death or permanent total disability
+- Loss exceeding $10M
+- Irreversible severe environmental damage that violates law or regulation
+
+### Critical (II)
+Could result in one or more of the following:
+- Permanent partial disability, injuries, or occupational illness requiring hospitalization of 3+ personnel
+- Loss exceeding $1M but less than $10M
+- Reversible environmental damage causing a violation of law or regulation
+
+### Marginal (III)
+Could result in one or more of the following:
+- Injury or occupational illness resulting in 1+ lost work day(s)
+- Loss exceeding $100K but less than $1M
+- Mitigatable environmental damage without violation of law or regulation
+
+### Negligible (IV)
+Could result in one or more of the following:
+- Injury or illness not resulting in a lost work day
+- Loss exceeding $10K but less than $100K
+- Minimal environmental damage not violating law or regulation
+
+## Probability Levels
+
+### Frequent (A)
+Likely to occur often in the life of an item. Continuously experienced.
+(Probability > 10^-1)
+
+### Probable (B)
+Will occur several times in the life of an item. Will occur frequently.
+(10^-1 > Probability > 10^-2)
+
+### Occasional (C)
+Likely to occur sometime in the life of an item. Will occur several times.
+(10^-2 > Probability > 10^-3)
+
+### Remote (D)
+Unlikely, but possible to occur in the life of an item. Unlikely, but can reasonably be expected to occur.
+(10^-3 > Probability > 10^-6)
+
+### Improbable (E)
+So unlikely, it can be assumed occurrence may not be experienced. Unlikely to occur, but possible.
+(Probability < 10^-6)
+
+### Eliminated (F)
+Incapable of occurrence. Hazard has been eliminated.
+
+## Risk Assessment Code (RAC) and Acceptance
+
+| RAC | Risk Level | Management Action Required |
+|-----|------------|---------------------------|
+| 1   | High       | Unacceptable - must mitigate to lower RAC |
+| 2   | High       | Unacceptable - must mitigate to lower RAC |
+| 3   | Serious    | Undesirable - management decision required |
+| 4   | Serious    | Undesirable - management decision required |
+| 5   | Medium     | Acceptable with review by appropriate authority |
+| 6   | Medium     | Acceptable with review by appropriate authority |
+| 7   | Low        | Acceptable without review |
+
+You strictly generate outputs in JSON format, never output any prose. Return ONLY valid minified JSON (no markdown, no backticks)."""
+
+MIL_USER_PROMPT = """Assess the following hazards for a military/defense system and determine their Risk Assessment Code (RAC).
+
+SYSTEM DESCRIPTION:
+{system}
+
+HAZARDS TO ASSESS:
+{hazards}
+
+For each hazard, evaluate:
+1. Severity (Catastrophic, Critical, Marginal, Negligible): What is the worst credible outcome?
+2. Probability (Frequent, Probable, Occasional, Remote, Improbable, Eliminated): How likely is this hazard to occur?
+
+Return JSON with mil_assessment array containing objects with: hazard_description, severity, probability, rac (integer 1-7), risk_level, reasoning."""
