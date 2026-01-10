@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from src.aisuite_client import AiSuiteClient
-from src.asil import ASILDetermination
+from src.safety_rating import SafetyRatingDetermination
 from src.system_definition import SystemDefinition
 from src.hazards import Hazards
 from src.physical import PhysicalImpactIdentifier
@@ -117,62 +117,65 @@ def render_hazard_table(haz_raw) -> None:
     st.dataframe(df[cols] if cols else df, width="stretch")
 
 
-def render_asil_table(asil_raw) -> None:
-    items = as_list(asil_raw, keys=("asil_assessment",))
+def render_safety_rating_table(rating_raw) -> None:
+    """Render safety rating table for any domain standard."""
+    data = as_dict(rating_raw, {})
 
-    st.subheader("ASIL Determination")
+    # Get metadata about the standard used
+    standard = data.get("standard", "Unknown")
+    standard_code = data.get("standard_code", "")
+    domain = data.get("domain", "")
+    assessment_key = data.get("assessment_key", "asil_assessment")
+    rating_field = data.get("rating_field", "asil")
+
+    items = data.get(assessment_key, [])
+
+    st.subheader(f"Safety Rating: {standard}")
+    if domain:
+        st.caption(f"Domain: {domain}")
 
     if not items:
-        st.info("No ASIL data available.")
+        st.info("No safety rating data available.")
         return
 
     df = pd.json_normalize(items)
 
-    preferred_order = [
-        "hazard_description",
-        "severity",
-        "exposure",
-        "controllability",
-        "asil",
-        "reasoning"
-    ]
+    # Dynamic column configuration based on available columns
+    column_config = {
+        "hazard_description": st.column_config.TextColumn(
+            "Hazard Description",
+            width="large"
+        ),
+        "reasoning": st.column_config.TextColumn(
+            "Rationale",
+            width="medium"
+        ),
+    }
 
-    cols = [c for c in preferred_order if c in df.columns]
+    # Add rating field config dynamically
+    if rating_field in df.columns:
+        column_config[rating_field] = st.column_config.TextColumn(
+            standard_code or rating_field.upper(),
+            width="small"
+        )
+
+    # Show all available columns in a sensible order
+    priority_cols = ["hazard_description"]
+    # Add parameter columns (between description and rating)
+    param_cols = [c for c in df.columns if c not in ["hazard_description", rating_field, "reasoning"]]
+    priority_cols.extend(param_cols)
+    if rating_field in df.columns:
+        priority_cols.append(rating_field)
+    if "reasoning" in df.columns:
+        priority_cols.append("reasoning")
+
+    cols = [c for c in priority_cols if c in df.columns]
 
     st.dataframe(
-        df[cols],
+        df[cols] if cols else df,
         width="stretch",
         hide_index=True,
-        column_config={
-            "hazard_description": st.column_config.TextColumn(
-                "Hazard Description",
-                width="large"
-            ),
-            "severity": st.column_config.TextColumn(
-                "S",
-                help="Severity (S0-S3)",
-                width="small"
-            ),
-            "exposure": st.column_config.TextColumn(
-                "E",
-                help="Exposure (E0-E4)",
-                width="small"
-            ),
-            "controllability": st.column_config.TextColumn(
-                "C",
-                help="Controllability (C0-C3)",
-                width="small"
-            ),
-            "asil": st.column_config.TextColumn(
-                "ASIL",
-                help="Automotive Safety Integrity Level (QM, A-D)",
-                width="small"
-            ),
-            "reasoning": st.column_config.TextColumn(
-                "Rationale",
-                width="medium"
-            ),
-        }
+        column_config=column_config
     )
 
 
@@ -188,7 +191,7 @@ st.title("HARA")
 tabs= st.tabs([
     "1: System & Persons",
     "2: Hazards",
-    "3: ASIL",
+    "3: Safety Rating",
     "4: Physical Impacts",
     "5: Failure Modes",
     "6: Safety Goals",
@@ -199,11 +202,13 @@ client =AiSuiteClient()
 
 
 for key in ["system_desc", "system_json", "persons_json",
-            "hazards_json", "asil_json", "physical_json", "failures_json",
+            "hazards_json", "safety_rating_json", "physical_json", "failures_json",
             "system_feedback", "hazards_feedback", "physical_feedback", "failures_feedback",
             "safety_goals_json", "safety_goals_feedback",
             "safety_requirements_json", "safety_requirements_feedback"]:
     st.session_state.setdefault(key, "")
+
+st.session_state.setdefault("safety_domain", "auto")
 
 st.session_state.setdefault("use_uml", False)
 
@@ -383,59 +388,82 @@ with tabs[1]:
 #-----------------------------------------------------------------
 
 with tabs[2]:
-    st.header("Step 3: ASIL Determination")
-    st.write("Determines ASIL (Severity, Exposure, Controllability) for the identified hazards.")
+    st.header("Step 3: Safety Rating Determination")
+    st.write("Determines safety ratings based on the appropriate industry standard for your system.")
+
+    # Domain selection
+    domain_options = {
+        "auto": "Auto-detect (recommended)",
+        "automotive": "Automotive (ISO 26262 - ASIL)",
+        "industrial": "Industrial (IEC 61508 - SIL)",
+        "aerospace": "Aerospace (DO-178C - DAL)",
+        "machinery": "Machinery (ISO 13849 - PL)",
+        "medical": "Medical Devices (IEC 62304)",
+        "military": "Military/Defense (MIL-STD-882E)",
+    }
+
+    st.session_state.safety_domain = st.selectbox(
+        "Select Domain",
+        options=list(domain_options.keys()),
+        format_func=lambda x: domain_options[x],
+        index=list(domain_options.keys()).index(st.session_state.safety_domain),
+        help="Choose the industry domain for safety rating, or let the system auto-detect based on your system description."
+    )
 
     col1, col2 = st.columns(2)
 
     with col1:
-        if st.button("Run Step 3 (Generate ASIL)"):
+        if st.button("Run Step 3 (Generate Safety Rating)"):
             if not st.session_state.system_json:
                 st.warning("Please complete Step 1 (System) first.")
             elif not st.session_state.hazards_json:
                 st.warning("Please complete Step 2 (Hazards) first.")
             else:
-                with st.spinner("Determining ASIL ratings..."):
-                    # Instantiate the class provided in your prompt
-                    ad = ASILDetermination(
+                domain = None if st.session_state.safety_domain == "auto" else st.session_state.safety_domain
+                with st.spinner("Determining safety ratings..."):
+                    sr = SafetyRatingDetermination(
                         system_description=st.session_state.system_json,
                         hazards=st.session_state.hazards_json,
-                        model=DEFAULT_MODEL
+                        model=DEFAULT_MODEL,
+                        domain=domain
                     )
-                    out = ad.generate()
+                    out = sr.generate()
 
-                st.session_state.asil_json = pretty_json(out)
-                st.success("ASIL ratings generated!")
+                    # Show domain detection info
+                    domain_info = sr.get_domain_info()
+                    if st.session_state.safety_domain == "auto":
+                        st.info(f"Detected domain: **{domain_info['domain']}** ({domain_info['standard_name']})\n\n"
+                               f"Reasoning: {domain_info['reasoning']}")
+
+                st.session_state.safety_rating_json = pretty_json(out)
+                st.success(f"Safety ratings generated using {domain_info['standard_name']}!")
 
     with col2:
-        if st.button("Save ASIL Output"):
-            if st.session_state.asil_json:
-                save_output("step3_asil", st.session_state.asil_json)
+        if st.button("Save Safety Rating Output"):
+            if st.session_state.safety_rating_json:
+                save_output("step3_safety_rating", st.session_state.safety_rating_json)
 
-    st.subheader("ASIL Output (editable)")
+    st.subheader("Safety Rating Output (editable)")
 
-    if st.session_state.asil_json:
+    if st.session_state.safety_rating_json:
         try:
-            asil_data = json.loads(st.session_state.asil_json)
-            if isinstance(asil_data, list):
-                st.dataframe(
-                    pd.DataFrame(asil_data),
-                    width="stretch",
-                    hide_index=True,
-                    column_config={
-                        "hazard_id": "ID",
-                        "severity": "S",
-                        "exposure": "E",
-                        "controllability": "C",
-                        "asil": "ASIL"
-                    }
-                )
+            rating_data = json.loads(st.session_state.safety_rating_json)
+            if isinstance(rating_data, dict):
+                assessment_key = rating_data.get("assessment_key", "asil_assessment")
+                items = rating_data.get(assessment_key, [])
+                if items:
+                    df = pd.json_normalize(items)
+                    st.dataframe(
+                        df,
+                        width="stretch",
+                        hide_index=True,
+                    )
         except json.JSONDecodeError:
             pass
 
-    st.session_state.asil_json = st.text_area(
-        "ASIL JSON",
-        value=st.session_state.asil_json,
+    st.session_state.safety_rating_json = st.text_area(
+        "Safety Rating JSON",
+        value=st.session_state.safety_rating_json,
         height=300,
     )
 #-----------------------------------------------------------------
@@ -710,11 +738,11 @@ with tabs[7]:
 
     syst = load_json_fallback("system_json", "outputs/step1_system.json", default="{}")
     haz = load_json_fallback("hazards_json", "outputs/step3_hazards.json", default="[]")
-    asil_res = load_json_fallback("asil_json", "outputs/step3_asil.json", default="[]")
+    safety_rating_res = load_json_fallback("safety_rating_json", "outputs/step3_safety_rating.json", default="{}")
     phys = load_json_fallback("physical_json", "outputs/step4_physical_impacts.json", default="[]")
     actuat = load_json_fallback("failures_json", "outputs/step5_failure_modes.json", default="[]")
 
     render_system_results(syst)
     render_hazard_table(haz)
-    render_asil_table(asil_res)
+    render_safety_rating_table(safety_rating_res)
 

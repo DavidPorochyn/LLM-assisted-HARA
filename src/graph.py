@@ -4,11 +4,11 @@ import unicodedata
 import networkx as nx
 from pyvis.network import Network
 
-class ASILGraphVisualizer:
+class SafetyGraphVisualizer:
 
     def __init__(self, output_file="system_visualization.html"):
         self.output_file = output_file
-        
+
         self.G = nx.DiGraph()
 
         self.colors = {
@@ -17,7 +17,7 @@ class ASILGraphVisualizer:
             "hazard": "#ff6b6b",
             "failure": "#ffa94d",
             "physical": "#cc5de8",
-            "asil": "#20c997",
+            "safety_rating": "#20c997",
             "safety_goal": "#339af0",
             "safety_req": "#f06595"
         }
@@ -308,40 +308,50 @@ class ASILGraphVisualizer:
                 if matched_actuator:
                     self.G.add_edge(matched_actuator, fail_id, title="Has Failure Mode")
 
-    def load_asil_assessment(self, asil_data):
+    def load_safety_rating(self, rating_data):
         """
-        Load ASIL.
-        Spec:
-        - hazard_description: Single
-        - asil: Single
-        - reasoning: Single
+        Load safety rating from multi-domain safety rating determination.
+        Supports: ASIL, SIL, DAL, PL, Medical classification, RAC.
+
+        Expected data format from SafetyRatingDetermination:
+        - standard: Standard name (e.g., "ISO 26262")
+        - standard_code: Short code (e.g., "ASIL", "SIL")
+        - assessment_key: Key for assessments list (e.g., "asil_assessment")
+        - rating_field: Field name for rating value (e.g., "asil", "sil")
+        - [assessment_key]: List of assessments with hazard_description, rating, reasoning
         """
-        if isinstance(asil_data, list):
-            items = asil_data
+        if isinstance(rating_data, list):
+            # Legacy format: direct list of assessments (assume ASIL)
+            items = rating_data
+            standard_code = "ASIL"
+            rating_field = "asil"
         else:
-            items = asil_data.get("asil_assessment", [])
+            # New multi-domain format
+            standard_code = rating_data.get("standard_code", "ASIL")
+            assessment_key = rating_data.get("assessment_key", "asil_assessment")
+            rating_field = rating_data.get("rating_field", "asil")
+            items = rating_data.get(assessment_key, [])
 
         for i, item in enumerate(items):
-            # Single
             hazard_ref = self._extract_single_from_field(item, "hazard_description")
-            asil_val = item.get("asil")
+            rating_val = item.get(rating_field)
             reasoning = item.get("reasoning")
 
-            asil_id = f"ASIL_{i}_{asil_val}"
-            label = f"ASIL {asil_val}"
+            rating_id = f"{standard_code}_{i}_{rating_val}"
+            label = f"{standard_code} {rating_val}"
 
             self._add_node(
-                node_id=asil_id,
+                node_id=rating_id,
                 label=label,
                 title=f"<b>Rating:</b> {label}<br><b>Reasoning:</b> {reasoning}",
-                group="asil",
+                group="safety_rating",
                 shape="circle"
             )
 
             if hazard_ref:
                 matched_hazard = self._find_node_by_group(hazard_ref, "hazard")
                 if matched_hazard:
-                    self.G.add_edge(matched_hazard, asil_id, title="Rated as")
+                    self.G.add_edge(matched_hazard, rating_id, title="Rated as")
 
     def load_safety_goals(self, goals_data):
         """
@@ -535,7 +545,7 @@ class ASILGraphVisualizer:
 
         self.load_physical_hazards(safe_load("step4_physical_impacts.json"))
         self.load_failure_modes(safe_load("step5_failure_modes.json"))
-        self.load_asil_assessment(safe_load("step3_asil.json"))
+        self.load_safety_rating(safe_load("step3_safety_rating.json"))
 
 
         self.load_safety_goals(safe_load("step7_safety_goals.json"))
@@ -553,5 +563,5 @@ class ASILGraphVisualizer:
 
 if __name__ == "__main__":
 
-    viz = ASILGraphVisualizer()
+    viz = SafetyGraphVisualizer()
     viz.run_pipeline_visualization()
