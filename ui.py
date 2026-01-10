@@ -125,8 +125,8 @@ def render_safety_rating_table(rating_raw) -> None:
     standard = data.get("standard", "Unknown")
     standard_code = data.get("standard_code", "")
     domain = data.get("domain", "")
-    assessment_key = data.get("assessment_key", "asil_assessment")
-    rating_field = data.get("rating_field", "asil")
+    assessment_key = data.get("assessment_key", "sil_assessment")
+    rating_field = data.get("rating_field", "sil")
 
     items = data.get(assessment_key, [])
 
@@ -449,7 +449,7 @@ with tabs[2]:
         try:
             rating_data = json.loads(st.session_state.safety_rating_json)
             if isinstance(rating_data, dict):
-                assessment_key = rating_data.get("assessment_key", "asil_assessment")
+                assessment_key = rating_data.get("assessment_key", "sil_assessment")
                 items = rating_data.get(assessment_key, [])
                 if items:
                     df = pd.json_normalize(items)

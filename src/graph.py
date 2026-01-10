@@ -321,15 +321,15 @@ class SafetyGraphVisualizer:
         - [assessment_key]: List of assessments with hazard_description, rating, reasoning
         """
         if isinstance(rating_data, list):
-            # Legacy format: direct list of assessments (assume ASIL)
+            # Legacy format: direct list of assessments (assume SIL)
             items = rating_data
-            standard_code = "ASIL"
-            rating_field = "asil"
+            standard_code = "SIL"
+            rating_field = "sil"
         else:
             # New multi-domain format
-            standard_code = rating_data.get("standard_code", "ASIL")
-            assessment_key = rating_data.get("assessment_key", "asil_assessment")
-            rating_field = rating_data.get("rating_field", "asil")
+            standard_code = rating_data.get("standard_code", "SIL")
+            assessment_key = rating_data.get("assessment_key", "sil_assessment")
+            rating_field = rating_data.get("rating_field", "sil")
             items = rating_data.get(assessment_key, [])
 
         for i, item in enumerate(items):

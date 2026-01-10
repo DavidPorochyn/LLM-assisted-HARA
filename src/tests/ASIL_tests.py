@@ -2,7 +2,7 @@ import json
 import os
 import queue as q
 
-from src.asil import ASILDetermination
+from src.safety_rating import SafetyRatingDetermination
 
 
 def test_generate_asil_determinations_from_saved_outputs():
@@ -456,9 +456,14 @@ def test_generate_asil_determinations_from_saved_outputs():
     hazards_json = json.loads(hazards_string)
 
 
-    # Create ASILDetermination instance. Provide hazards as a JSON string (list) so __init__ can json.loads it.
-    asil = ASILDetermination(system_description=system_str, hazards=json.dumps(hazards_json))
-    asil_output = asil.generate(batch_size=10)
+    # Create SafetyRatingDetermination instance with automotive domain (ASIL).
+    # Provide hazards as a JSON string (list) so __init__ can json.loads it.
+    safety_rating = SafetyRatingDetermination(
+        system_description=system_str,
+        hazards=json.dumps(hazards_json),
+        domain="automotive"  # Use ASIL (ISO 26262)
+    )
+    asil_output = safety_rating.generate(batch_size=10)
     print("ASIL Determination Output:")
     print(asil_output)
 if __name__ == "__main__":

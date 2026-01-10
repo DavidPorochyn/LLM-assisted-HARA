@@ -126,6 +126,89 @@ def sanatize_asil(x: Any) -> list[dict]:
     return out
 
 
+def sanatize_safety_rating(x: Any) -> dict:
+    """Sanitize multi-domain safety rating output.
+
+    Handles output from SafetyRatingDetermination which includes metadata
+    about the standard used and a list of assessments.
+
+    Supports: ASIL, SIL, DAL, PL, Medical classification, RAC
+    """
+    x = _parse_json_maybe(x)
+
+    # Default structure
+    result = {
+        "standard": "",
+        "standard_code": "",
+        "domain": "",
+        "assessment_key": "sil_assessment",
+        "rating_field": "sil",
+        "assessments": []
+    }
+
+    if not isinstance(x, dict):
+        # Legacy format: plain list (assume ASIL)
+        if isinstance(x, list):
+            result["standard"] = "ISO 26262"
+            result["standard_code"] = "ASIL"
+            result["domain"] = "automotive"
+            result["assessments"] = _sanatize_rating_items(x, "asil")
+        return result
+
+    # Extract metadata
+    result["standard"] = str(x.get("standard", "") or "").strip()
+    result["standard_code"] = str(x.get("standard_code", "") or "").strip()
+    result["domain"] = str(x.get("domain", "") or "").strip()
+    result["assessment_key"] = str(x.get("assessment_key", "asil_assessment") or "asil_assessment").strip()
+    result["rating_field"] = str(x.get("rating_field", "asil") or "asil").strip()
+
+    # Extract assessments from the appropriate key
+    assessment_key = result["assessment_key"]
+    rating_field = result["rating_field"]
+    items = x.get(assessment_key, [])
+
+    if not isinstance(items, list):
+        items = []
+
+    result["assessments"] = _sanatize_rating_items(items, rating_field)
+
+    return result
+
+
+def _sanatize_rating_items(items: list, rating_field: str) -> list[dict]:
+    """Sanitize individual rating assessment items."""
+    out = []
+    for row in items:
+        if not isinstance(row, dict):
+            continue
+
+        # Common fields
+        clean = {
+            "hazard_id": str(row.get("hazard_id", "") or "").strip(),
+            "hazard_description": str(row.get("hazard_description", "") or "").strip(),
+            "reasoning": str(row.get("reasoning", "") or "").strip(),
+        }
+
+        # Rating value (dynamic field name)
+        clean["rating"] = str(row.get(rating_field, "") or "").strip()
+
+        # Domain-specific parameters (preserve all that exist)
+        param_fields = [
+            "severity", "exposure", "controllability",  # ASIL
+            "consequence", "frequency", "possibility", "probability",  # SIL
+            "failure_condition",  # DAL
+            "harm_severity", "software_contribution",  # Medical
+        ]
+        for field in param_fields:
+            if field in row:
+                clean[field] = str(row.get(field, "") or "").strip()
+
+        if any(clean.values()):
+            out.append(clean)
+
+    return out
+
+
 
 def sanatize_physical_impacts(x: Any) -> list[dict]:
     x = _parse_json_maybe(x)
