@@ -164,7 +164,7 @@ HAZARDS_SUPERVISOR_SYSTEM_PROMPT = """
     However make sure you do NOT oversimplify. It is okay to have multiple hazards of the same category if neccessary.
     You still have to adhere to HARA customaries and keep the structure correct.
     Each hazard consists of:
-    - a description
+    - a description (This should be of reasonable length, as there are many hazards to consider but it should still describe the hazard well)
     - a list of affected persons
     - a single hazard category from the following: {hazard_categories}
     - an importance score between 0 and 1. General hazards that are likely to severely harm people get a higher score; specific, unlikely and harmless hazards get a low score. Close to 1 would be equivalently severy as ASIL D. Also consider the relevance to the current system!!!
