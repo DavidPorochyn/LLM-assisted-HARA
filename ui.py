@@ -279,14 +279,26 @@ with tabs[0]:
                 st.success("System and persons extracted!")
 
     with col2:
-        if st.button("Save Step 1 Output"):
-            system_data = st.session_state.system_json
-            persons_data = st.session_state.persons_json
-            if system_data:
-                save_output("step1_system", json.dumps(system_data, indent=2) if isinstance(system_data, dict) else system_data)
-            if persons_data:
-                save_output("step2_persons", json.dumps(persons_data, indent=2) if isinstance(persons_data, dict) else persons_data)
-            st.success("Saved.")
+        c_save, c_load = st.columns(2)
+        with c_save:
+            if st.button("Save Step 1 Output"):
+                system_data = st.session_state.system_json
+                persons_data = st.session_state.persons_json
+                if system_data:
+                    save_output("step1_system", json.dumps(system_data, indent=2) if isinstance(system_data, dict) else system_data)
+                if persons_data:
+                    save_output("step2_persons", json.dumps(persons_data, indent=2) if isinstance(persons_data, dict) else persons_data)
+                st.success("Saved.")
+        with c_load:
+            if st.button("Load from saved", key="load_step1"):
+                if os.path.exists("outputs/step1_system.json"):
+                    with open("outputs/step1_system.json", "r") as f:
+                        set_step("system_json", json.load(f))
+                if os.path.exists("outputs/step2_persons.json"):
+                    with open("outputs/step2_persons.json", "r") as f:
+                        set_step("persons_json", json.load(f))
+                st.success("Loaded from saved files.")
+                st.rerun()
 
     #-------------------------------------
 
@@ -384,11 +396,22 @@ with tabs[1]:
                 st.success("Hazards generated!")
 
     with col2:
-        if st.button("Save Hazards Output"):
-            hazards_data = st.session_state.hazards_json
-            if hazards_data:
-                save_output("step3_hazards", json.dumps(hazards_data, indent=2) if isinstance(hazards_data, (dict, list)) else hazards_data)
-                st.success("Saved.")
+        c_save, c_load = st.columns(2)
+        with c_save:
+            if st.button("Save Hazards Output"):
+                hazards_data = st.session_state.hazards_json
+                if hazards_data:
+                    save_output("step3_hazards", json.dumps(hazards_data, indent=2) if isinstance(hazards_data, (dict, list)) else hazards_data)
+                    st.success("Saved.")
+        with c_load:
+            if st.button("Load from saved", key="load_hazards"):
+                if os.path.exists("outputs/step3_hazards.json"):
+                    with open("outputs/step3_hazards.json", "r") as f:
+                        data = json.load(f)
+                        hazards = sanatize_hazards(data)
+                        set_step("hazards_json", hazards)
+                    st.success("Loaded from saved file.")
+                    st.rerun()
 
     # Optional improvement step for Hazards
     st.subheader("Improve Hazards")
@@ -509,30 +532,64 @@ with tabs[2]:
                 st.rerun()
 
     with col2:
-        if st.button("Save Safety Rating Output"):
-            rating_obj = get_step("safety_rating_json", default={}, sanitize=sanatize_safety_rating)
-            if rating_obj and rating_obj.get("assessments"):
-                save_output("step3_safety_rating", json.dumps(rating_obj, indent=2))
-                st.success("Saved.")
-            else:
-                st.warning("Nothing to save yet.")
+        c_save, c_load = st.columns(2)
+        with c_save:
+            if st.button("Save Safety Rating Output"):
+                rating_obj = get_step("safety_rating_json", default={}, sanitize=sanatize_safety_rating)
+                if rating_obj and rating_obj.get("assessments"):
+                    save_output("step3_safety_rating", json.dumps(rating_obj, indent=2))
+                    st.success("Saved.")
+                else:
+                    st.warning("Nothing to save yet.")
+        with c_load:
+            if st.button("Load from saved", key="load_safety_rating"):
+                if os.path.exists("outputs/step3_safety_rating.json"):
+                    with open("outputs/step3_safety_rating.json", "r") as f:
+                        data = json.load(f)
+                        rating = sanatize_safety_rating(data)
+                        set_step("safety_rating_json", rating)
+                    st.success("Loaded from saved file.")
+                    st.rerun()
 
     # ---------- Intermediate Results (UI) ----------
     st.subheader("Intermediate Results")
 
     rating_obj = get_step("safety_rating_json", default={}, sanitize=sanatize_safety_rating)
+    assessments = rating_obj.get("assessments", [])
 
-    if rating_obj and rating_obj.get("assessments"):
+    if not assessments:
+        st.info("No safety rating data yet. Run Step 3 to generate.")
+    else:
         standard_code = rating_obj.get("standard_code", "SIL")
-        assessments = rating_obj.get("assessments", [])
+        rating_field = rating_obj.get("rating_field", "sil")
 
-        if assessments:
-            df = pd.json_normalize(assessments)
-            st.dataframe(
-                df,
-                width="stretch",
-                hide_index=True,
+        # Dynamic column config based on what fields exist
+        col_config = {
+            "hazard_description": st.column_config.TextColumn("Hazard", width="large"),
+            "rating": st.column_config.TextColumn(standard_code, width="small"),
+            "reasoning": st.column_config.TextColumn("Reasoning", width="medium"),
+        }
+
+        # Determine columns to show based on first item
+        base_cols = ["hazard_description"]
+        param_cols = [k for k in assessments[0].keys() if k not in ["hazard_description", "hazard_id", "rating", "reasoning"]]
+        base_cols.extend(param_cols)
+        base_cols.extend(["rating", "reasoning"])
+
+        with st.form("safety_rating_edit_form", border=True):
+            updated = edit_records_table(
+                f"Safety Rating ({standard_code})",
+                assessments,
+                columns=base_cols,
+                key="safety_rating_editor",
+                column_config=col_config,
             )
+            submitted = st.form_submit_button("Save edits")
+            if submitted:
+                rating_obj["assessments"] = updated
+                set_step("safety_rating_json", rating_obj)
+                st.success("Saved.")
+                st.rerun()
 
     debug_json(rating_obj, label="Raw Safety Rating JSON (debug)")
 
@@ -570,13 +627,24 @@ with tabs[3]:
                 st.rerun()
 
     with col2:
-        if st.button("Save Physical Impacts Output"):
-            phys_obj = get_step("physical_json", default=[], sanitize=sanatize_physical_impacts)
-            if phys_obj:
-                save_output("step4_physical_impacts", json.dumps(phys_obj, indent=2))
-                st.success("Saved.")
-            else:
-                st.warning("Nothing to save yet.")
+        c_save, c_load = st.columns(2)
+        with c_save:
+            if st.button("Save Physical Impacts Output"):
+                phys_obj = get_step("physical_json", default=[], sanitize=sanatize_physical_impacts)
+                if phys_obj:
+                    save_output("step4_physical_impacts", json.dumps(phys_obj, indent=2))
+                    st.success("Saved.")
+                else:
+                    st.warning("Nothing to save yet.")
+        with c_load:
+            if st.button("Load from saved", key="load_physical"):
+                if os.path.exists("outputs/step4_physical_impacts.json"):
+                    with open("outputs/step4_physical_impacts.json", "r") as f:
+                        data = json.load(f)
+                        phys = sanatize_physical_impacts(data)
+                        set_step("physical_json", phys)
+                    st.success("Loaded from saved file.")
+                    st.rerun()
 
     # -------- Improve Step --------
     st.subheader("Improve Physical Impacts")
@@ -715,13 +783,24 @@ with tabs[4]:
                 st.rerun()
 
     with col2:
-        if st.button("Save Failure Modes Output"):
-            failures = get_step("failures_json", default=[], sanitize=sanatize_failures)
-            if failures:
-                save_output("step5_failure_modes", json.dumps(failures, indent=2))
-                st.success("Saved.")
-            else:
-                st.warning("Nothing to save yet.")
+        c_save, c_load = st.columns(2)
+        with c_save:
+            if st.button("Save Failure Modes Output"):
+                failures = get_step("failures_json", default=[], sanitize=sanatize_failures)
+                if failures:
+                    save_output("step5_failure_modes", json.dumps(failures, indent=2))
+                    st.success("Saved.")
+                else:
+                    st.warning("Nothing to save yet.")
+        with c_load:
+            if st.button("Load from saved", key="load_failures"):
+                if os.path.exists("outputs/step5_failure_modes.json"):
+                    with open("outputs/step5_failure_modes.json", "r") as f:
+                        data = json.load(f)
+                        failures = sanatize_failures(data)
+                        set_step("failures_json", failures)
+                    st.success("Loaded from saved file.")
+                    st.rerun()
 
     # -------- Improve Step --------
     st.subheader("Improve Failure Modes")
@@ -835,11 +914,20 @@ with tabs[5]:
                 st.success("Safety goals generated!")
 
     with col2:
-        if st.button("Save Safety Goals Output"):
-            goals_data = st.session_state.safety_goals_json
-            if goals_data:
-                save_output("step7_safety_goals", json.dumps(goals_data, indent=2) if isinstance(goals_data, (dict, list)) else goals_data)
-                st.success("Saved.")
+        c_save, c_load = st.columns(2)
+        with c_save:
+            if st.button("Save Safety Goals Output"):
+                goals_data = st.session_state.safety_goals_json
+                if goals_data:
+                    save_output("step7_safety_goals", json.dumps(goals_data, indent=2) if isinstance(goals_data, (dict, list)) else goals_data)
+                    st.success("Saved.")
+        with c_load:
+            if st.button("Load from saved", key="load_safety_goals"):
+                if os.path.exists("outputs/step7_safety_goals.json"):
+                    with open("outputs/step7_safety_goals.json", "r") as f:
+                        st.session_state.safety_goals_json = json.load(f)
+                    st.success("Loaded from saved file.")
+                    st.rerun()
 
     # Optional improvement step for Safety Goals
     st.subheader("Improve Safety Goals")
@@ -903,11 +991,20 @@ with tabs[6]:
                 st.success("Safety requirements generated!")
 
     with col2:
-        if st.button("Save Safety Requirements Output"):
-            req_data = st.session_state.safety_requirements_json
-            if req_data:
-                save_output("step7_safety_requirements", json.dumps(req_data, indent=2) if isinstance(req_data, (dict, list)) else req_data)
-                st.success("Saved.")
+        c_save, c_load = st.columns(2)
+        with c_save:
+            if st.button("Save Safety Requirements Output"):
+                req_data = st.session_state.safety_requirements_json
+                if req_data:
+                    save_output("step7_safety_requirements", json.dumps(req_data, indent=2) if isinstance(req_data, (dict, list)) else req_data)
+                    st.success("Saved.")
+        with c_load:
+            if st.button("Load from saved", key="load_safety_requirements"):
+                if os.path.exists("outputs/step7_safety_requirements.json"):
+                    with open("outputs/step7_safety_requirements.json", "r") as f:
+                        st.session_state.safety_requirements_json = json.load(f)
+                    st.success("Loaded from saved file.")
+                    st.rerun()
 
     # Optional improvement step for Safety Requirements
     st.subheader("Improve Safety Requirements")
