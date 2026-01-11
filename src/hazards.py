@@ -6,7 +6,7 @@ import concurrent.futures
 from typing import List, Dict, Any
 
 class Hazards: 
-    def __init__(self, system_description, persons, model = "openai:gpt-5-mini") -> None:
+    def __init__(self, system_description, persons, model = "openai:gpt-5-mini", categories = ["electrical", "mechanical", "chemical", "thermal", "biological", "information"]) -> None:
         """Initializes an instance of Module 3 in the HARA analysis
 
         Args:
@@ -18,6 +18,7 @@ class Hazards:
         self.system = system_description
         self.persons = persons
         self.ai = ai.AiSuiteClient()
+        self.categories = categories
 
     def _generate_expert_hazards(self, category: str):
         """
@@ -92,7 +93,7 @@ class Hazards:
             raise
 
     def generate(self) -> str:
-        categories = ["electrical", "mechanical", "chemical", "thermal", "biological", "information"]
+        categories = self.categories
 
         print(f"Starting {len(categories)} Expert threads...")
         
