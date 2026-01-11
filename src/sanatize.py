@@ -159,13 +159,16 @@ def sanatize_safety_rating(x: Any) -> dict:
     result["standard"] = str(x.get("standard", "") or "").strip()
     result["standard_code"] = str(x.get("standard_code", "") or "").strip()
     result["domain"] = str(x.get("domain", "") or "").strip()
-    result["assessment_key"] = str(x.get("assessment_key", "asil_assessment") or "asil_assessment").strip()
-    result["rating_field"] = str(x.get("rating_field", "asil") or "asil").strip()
+    result["assessment_key"] = str(x.get("assessment_key", "sil_assessment") or "sil_assessment").strip()
+    result["rating_field"] = str(x.get("rating_field", "sil") or "sil").strip()
 
     # Extract assessments from the appropriate key
     assessment_key = result["assessment_key"]
     rating_field = result["rating_field"]
-    items = x.get(assessment_key, [])
+
+    # Check for already-sanitized data first (has "assessments" key)
+    # Then fall back to original format (has dynamic assessment_key like "sil_assessment")
+    items = x.get("assessments") or x.get(assessment_key, [])
 
     if not isinstance(items, list):
         items = []
@@ -190,14 +193,16 @@ def _sanatize_rating_items(items: list, rating_field: str) -> list[dict]:
         }
 
         # Rating value (dynamic field name)
-        clean["rating"] = str(row.get(rating_field, "") or "").strip()
+        # Check for already-sanitized "rating" key first, then try domain-specific field
+        clean["rating"] = str(row.get("rating") or row.get(rating_field, "") or "").strip()
 
         # Domain-specific parameters (preserve all that exist)
         param_fields = [
             "severity", "exposure", "controllability",  # ASIL
-            "consequence", "frequency", "possibility", "probability",  # SIL
+            "consequence", "frequency", "possibility", "probability",  # SIL (also PL uses severity/frequency/possibility)
             "failure_condition",  # DAL
             "harm_severity", "software_contribution",  # Medical
+            "risk_level",  # Military (MIL-STD-882E) - derived from RAC
         ]
         for field in param_fields:
             if field in row:
