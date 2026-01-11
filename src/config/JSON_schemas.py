@@ -45,6 +45,7 @@ class SingleHazard(StrictModel):
     description: str
     person_affected: List[str] = Field(min_length=1)
     hazard_category: str
+    importance_score: float
 
 class HazardListOutput(StrictModel):
     hazard_list: List[SingleHazard] = Field(min_length=1)
