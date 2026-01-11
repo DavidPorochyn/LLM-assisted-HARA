@@ -43,8 +43,11 @@ def load_json_fallback(session_key: str, file_path: str, default="{}"):
             pass
 
     if os.path.exists(file_path):
-        with open(file_path, "r") as f:
-            return json.load(f)
+        try:
+            with open(file_path, "r") as f:
+                return json.load(f)
+        except json.JSONDecodeError:
+            pass
 
     return json.loads(default)
 
@@ -277,10 +280,13 @@ with tabs[0]:
 
     with col2:
         if st.button("Save Step 1 Output"):
-            if st.session_state.system_json:
-                save_output("step1_system", st.session_state.system_json)
-            if st.session_state.persons_json:
-                save_output("step2_persons", st.session_state.persons_json)
+            system_data = st.session_state.system_json
+            persons_data = st.session_state.persons_json
+            if system_data:
+                save_output("step1_system", json.dumps(system_data, indent=2) if isinstance(system_data, dict) else system_data)
+            if persons_data:
+                save_output("step2_persons", json.dumps(persons_data, indent=2) if isinstance(persons_data, dict) else persons_data)
+            st.success("Saved.")
 
     #-------------------------------------
 
@@ -379,8 +385,10 @@ with tabs[1]:
 
     with col2:
         if st.button("Save Hazards Output"):
-            if st.session_state.hazards_json:
-                save_output("step3_hazards", st.session_state.hazards_json)
+            hazards_data = st.session_state.hazards_json
+            if hazards_data:
+                save_output("step3_hazards", json.dumps(hazards_data, indent=2) if isinstance(hazards_data, (dict, list)) else hazards_data)
+                st.success("Saved.")
 
     # Optional improvement step for Hazards
     st.subheader("Improve Hazards")
@@ -828,8 +836,10 @@ with tabs[5]:
 
     with col2:
         if st.button("Save Safety Goals Output"):
-            if st.session_state.safety_goals_json:
-                save_output("step7_safety_goals", st.session_state.safety_goals_json)
+            goals_data = st.session_state.safety_goals_json
+            if goals_data:
+                save_output("step7_safety_goals", json.dumps(goals_data, indent=2) if isinstance(goals_data, (dict, list)) else goals_data)
+                st.success("Saved.")
 
     # Optional improvement step for Safety Goals
     st.subheader("Improve Safety Goals")
@@ -894,8 +904,10 @@ with tabs[6]:
 
     with col2:
         if st.button("Save Safety Requirements Output"):
-            if st.session_state.failures_json:
-                save_output("step7_safety_requirements", st.session_state.safety_requirements_json)
+            req_data = st.session_state.safety_requirements_json
+            if req_data:
+                save_output("step7_safety_requirements", json.dumps(req_data, indent=2) if isinstance(req_data, (dict, list)) else req_data)
+                st.success("Saved.")
 
     # Optional improvement step for Safety Requirements
     st.subheader("Improve Safety Requirements")
