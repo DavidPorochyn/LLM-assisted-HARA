@@ -280,7 +280,7 @@ def sanatize_failures(x):
 
             "hazard_description": (hz.get("description") or "").strip(),
             "hazard_category": (hz.get("hazard_category") or "").strip(),
-            "person_affected": (hz.get("person_affected") or "").strip(),
+            "person_affected": str(hz.get("person_affected") or "").strip(),
         })
 
     out = [r for r in out if r["actuator"] or r["failure_description"] or r["failure_mode"]]
