@@ -3,6 +3,7 @@ import os
 import unicodedata
 import networkx as nx
 from pyvis.network import Network
+from src.safety_rating import SafetyRatingFactory
 
 class SafetyGraphVisualizer:
 
@@ -319,6 +320,8 @@ class SafetyGraphVisualizer:
         - assessment_key: Key for assessments list (e.g., "asil_assessment")
         - rating_field: Field name for rating value (e.g., "asil", "sil")
         - [assessment_key]: List of assessments with hazard_description, rating, reasoning
+
+        High criticality ratings are colored red.
         """
         if isinstance(rating_data, list):
             # Legacy format: direct list of assessments (assume SIL)
@@ -330,28 +333,45 @@ class SafetyGraphVisualizer:
             standard_code = rating_data.get("standard_code", "SIL")
             assessment_key = rating_data.get("assessment_key", "sil_assessment")
             rating_field = rating_data.get("rating_field", "sil")
-            items = rating_data.get(assessment_key, [])
+            # Check both sanitized format and original format
+            items = rating_data.get("assessments") or rating_data.get(assessment_key, [])
 
         for i, item in enumerate(items):
             hazard_ref = self._extract_single_from_field(item, "hazard_description")
-            rating_val = item.get(rating_field)
+            # Check both sanitized "rating" key and original rating_field
+            rating_val = item.get("rating") or item.get(rating_field)
             reasoning = item.get("reasoning")
 
             rating_id = f"{standard_code}_{i}_{rating_val}"
             label = f"{standard_code} {rating_val}"
 
-            self._add_node(
-                node_id=rating_id,
-                label=label,
-                title=f"<b>Rating:</b> {label}<br><b>Reasoning:</b> {reasoning}",
-                group="safety_rating",
-                shape="circle"
-            )
+            # Check if high criticality - color red if so
+            is_high_risk = SafetyRatingFactory.is_high_criticality(str(rating_val), standard_code)
+            node_color = "#e74c3c" if is_high_risk else self.colors.get("safety_rating", "#20c997")
+
+            # Add node with custom color for high criticality
+            if not self.G.has_node(rating_id):
+                self.G.add_node(
+                    rating_id,
+                    label=label,
+                    title=f"<b>Rating:</b> {label}<br><b>High Risk:</b> {'Yes' if is_high_risk else 'No'}<br><b>Reasoning:</b> {reasoning}",
+                    color=node_color,
+                    group="safety_rating",
+                    shape="circle"
+                )
 
             if hazard_ref:
                 matched_hazard = self._find_node_by_group(hazard_ref, "hazard")
                 if matched_hazard:
-                    self.G.add_edge(matched_hazard, rating_id, title="Rated as")
+                    # Color edge red for high criticality
+                    edge_color = "#e74c3c" if is_high_risk else "#888888"
+                    self.G.add_edge(
+                        matched_hazard,
+                        rating_id,
+                        title="Rated as" + (" (HIGH RISK)" if is_high_risk else ""),
+                        color=edge_color,
+                        width=3 if is_high_risk else 1
+                    )
 
     def load_safety_goals(self, goals_data):
         """

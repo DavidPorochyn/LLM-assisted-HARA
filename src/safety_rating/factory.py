@@ -160,3 +160,33 @@ class SafetyRatingFactory:
             List of dictionaries with strategy information
         """
         return [cls.get_strategy_info(domain) for domain in cls.list_available_domains()]
+
+    # Map standard_code to domain for reverse lookup
+    _STANDARD_CODE_TO_DOMAIN: Dict[str, str] = {
+        "ASIL": "automotive",
+        "SIL": "industrial",
+        "DAL": "aerospace",
+        "PL": "machinery",
+        "IEC62304": "medical",
+        "MIL-STD-882E": "military",
+    }
+
+    @classmethod
+    def is_high_criticality(cls, rating: str, standard_code: str) -> bool:
+        """Check if a rating is high criticality for its standard.
+
+        Args:
+            rating: The rating value (e.g., "D", "SIL 3", "DAL A")
+            standard_code: The standard code (e.g., "ASIL", "SIL", "DAL")
+
+        Returns:
+            True if high criticality, False otherwise
+        """
+        domain = cls._STANDARD_CODE_TO_DOMAIN.get(standard_code.upper())
+        if not domain:
+            return False
+        try:
+            strategy = cls.get_strategy(domain)
+            return strategy.is_high_criticality(rating)
+        except (ValueError, Exception):
+            return False
