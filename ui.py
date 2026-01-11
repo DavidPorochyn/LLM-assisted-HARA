@@ -10,7 +10,7 @@ from src.sanatize import sanatize_system, sanatize_hazards, sanatize_safety_rati
 from src.editors import edit_string_list, debug_json, edit_records_table
 
 from src.aisuite_client import AiSuiteClient
-from src.safety_rating import SafetyRatingDetermination
+from src.safety_rating import SafetyRatingDetermination, SafetyRatingFactory
 from src.system_definition import SystemDefinition
 from src.hazards import Hazards
 from src.physical import PhysicalImpactIdentifier
@@ -563,6 +563,21 @@ with tabs[2]:
         standard_code = rating_obj.get("standard_code", "SIL")
         rating_field = rating_obj.get("rating_field", "sil")
 
+        # Sort by severity (most severe first) using the factory's severity index
+        def get_severity_key(item):
+            rating = item.get("rating", "")
+            # Get severity index from factory (higher = more severe)
+            try:
+                domain = SafetyRatingFactory._STANDARD_CODE_TO_DOMAIN.get(standard_code.upper())
+                if domain:
+                    strategy = SafetyRatingFactory.get_strategy(domain)
+                    return -strategy.get_level_index(rating)  # Negative for descending sort
+            except:
+                pass
+            return 0
+
+        assessments_sorted = sorted(assessments, key=get_severity_key)
+
         # Dynamic column config based on what fields exist
         col_config = {
             "hazard_description": st.column_config.TextColumn("Hazard", width="large"),
@@ -572,14 +587,14 @@ with tabs[2]:
 
         # Determine columns to show based on first item
         base_cols = ["hazard_description"]
-        param_cols = [k for k in assessments[0].keys() if k not in ["hazard_description", "hazard_id", "rating", "reasoning"]]
+        param_cols = [k for k in assessments_sorted[0].keys() if k not in ["hazard_description", "hazard_id", "rating", "reasoning"]]
         base_cols.extend(param_cols)
         base_cols.extend(["rating", "reasoning"])
 
         with st.form("safety_rating_edit_form", border=True):
             updated = edit_records_table(
                 f"Safety Rating ({standard_code})",
-                assessments,
+                assessments_sorted,
                 columns=base_cols,
                 key="safety_rating_editor",
                 column_config=col_config,
