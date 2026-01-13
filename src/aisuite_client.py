@@ -99,7 +99,6 @@ class AiSuiteClient:
             raw_response = response.choices[0].message.content
         return raw_response
 
-
     def generate_response_json(self, prompt: str, model: str, temperature: float, system_message: str, schema: type[StrictModel]):
         """
         Same as generate_response, but with validation against a JSON schema.
@@ -171,4 +170,65 @@ class AiSuiteClient:
 
         raise
 
+    def check_plausibility(self, system_message:str, model:str, temperature: float, to_verify:str) -> str:
+        """Checks if a generated json seems plausible given the system prompt
+
+        Args:
+            system_message (str): the original system prompt
+            model (str): the model to judge
+            temperature (float): set to 1.0
+            schema (type[StrictModel]): the schema to judge the json
+            to_verify (str): the json to verify
+
+        Returns:
+            str: the same json string
+            
+        Raises:
+            Error: Not Plausible, if not plausible
+        """
+
+        system_prompt = f"""Your job is to judge weather the generation of an AI contains irrational statements or halucinations. You strictly answer with PASS (if you detect nothing) or FAIL (if you do).
+        The following was the original system prompt:
+        --------------------
+        {system_message}
+        --------------------
+        Remember STRICT ONLY answer with PASS or FAIL"""
+
+        raw_response = self.generate_response(to_verify, model, temperature, system_prompt)
+        i = 0
+        while raw_response not in ["PASS", "FAIL"] and i < 10:
+            raw_response = self.generate_response(to_verify, model, temperature, system_prompt)
+            i += 1
+        
+        if i >= 10:
+            raise
+        
+        if raw_response == "PASS":
+            return to_verify
+        else:
+            print("Hallucination detected!")
+            raise ValueError("The generation contained hallucinations")
+        
+    def generate_plausible_response_json(self, prompt: str, model: str, temperature: float, system_message: str, schema: type[StrictModel]):
+        """
+        Same as generate_response, but with validation against a JSON schema and plausibility_check
+
+        :param prompt: String containing the user prompt.
+        :param model: String with llm to be used.
+        :param temperature: Float for temperature.
+        :param system_message: String containing the system prompt.
+        :param schema: A valid JSON Schema (dict) to validate against.
+
+        :return: The original json_string if valid, or raises an error if invalid.
+        """
+        for i in range(10):
+            try:
+                response = self.generate_response_json(prompt, model, temperature, system_message, schema)
+
+                system_prompt = system_message + f"\nAnswer ONLY in minified JSON according to the following schema:\n{schema.model_json_schema()}"
+                response = self.check_plausibility(system_prompt, model, temperature, response)
+                return response
+            except:
+                continue
+        raise
 
