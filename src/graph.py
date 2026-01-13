@@ -333,23 +333,19 @@ class SafetyGraphVisualizer:
             standard_code = rating_data.get("standard_code", "SIL")
             assessment_key = rating_data.get("assessment_key", "sil_assessment")
             rating_field = rating_data.get("rating_field", "sil")
-            # Check both sanitized format and original format
             items = rating_data.get("assessments") or rating_data.get(assessment_key, [])
 
         for i, item in enumerate(items):
             hazard_ref = self._extract_single_from_field(item, "hazard_description")
-            # Check both sanitized "rating" key and original rating_field
             rating_val = item.get("rating") or item.get(rating_field)
             reasoning = item.get("reasoning")
 
             rating_id = f"{standard_code}_{i}_{rating_val}"
             label = f"{standard_code} {rating_val}"
 
-            # Check if high criticality - color red if so
             is_high_risk = SafetyRatingFactory.is_high_criticality(str(rating_val), standard_code)
             node_color = "#e74c3c" if is_high_risk else self.colors.get("safety_rating", "#20c997")
 
-            # Add node with custom color for high criticality
             if not self.G.has_node(rating_id):
                 self.G.add_node(
                     rating_id,
@@ -363,7 +359,6 @@ class SafetyGraphVisualizer:
             if hazard_ref:
                 matched_hazard = self._find_node_by_group(hazard_ref, "hazard")
                 if matched_hazard:
-                    # Color edge red for high criticality
                     edge_color = "#e74c3c" if is_high_risk else "#888888"
                     self.G.add_edge(
                         matched_hazard,
@@ -407,10 +402,10 @@ class SafetyGraphVisualizer:
     def load_safety_requirements(self, reqs_data):
         """
         Load Safety Requirements.
-        Spec:
-        - description: Single
-        - safety_goal: List
-        - allocation: Possibly List
+        Updated Spec (JSON Schema):
+        - description: Single (string)
+        - safety_goal: Array of strings
+        - allocation: Array of strings
         """
         items = reqs_data.get("safety_requirements", [])
 
@@ -423,10 +418,19 @@ class SafetyGraphVisualizer:
         for i, req in enumerate(items):
             desc = req.get("description")
             
-            # List
-            target_goals = self._extract_list_from_field(req, "safety_goal")
-            # List
-            allocations = self._extract_list_from_field(req, "allocation")
+            # --- UPDATED LOGIC START ---
+            # Extract lists directly. The new schema guarantees these are arrays of strings.
+            # We avoid _extract_list_from_field because it splits strings by commas, 
+            # which breaks atomic strings in the new list format.
+            target_goals = req.get("safety_goal", [])
+            # Fallback for safety: if it happens to be a single string, wrap it.
+            if isinstance(target_goals, str): 
+                target_goals = [target_goals]
+            
+            allocations = req.get("allocation", [])
+            if isinstance(allocations, str):
+                allocations = [allocations]
+            # --- UPDATED LOGIC END ---
 
             req_id = f"SR_{i}"
             short_label = (desc[:30] + '..') if len(desc) > 30 else desc
@@ -439,10 +443,8 @@ class SafetyGraphVisualizer:
                 shape="box"
             )
 
-            # Link to Safety Goals (List)
+            # Link to Safety Goals
             for target_goal in target_goals:
-                print(f"Linking Requirement '{req_id}' to Goal: '{target_goal[:20]}...'")
-                
                 matched_goal_id = None
                 
                 # 1. Exact lookup in our pre-built map
@@ -490,7 +492,7 @@ class SafetyGraphVisualizer:
                 else:
                     print(f"Warning: Could not link Requirement '{req_id}' to Goal: '{target_goal[:20]}...' (No match found)")
 
-            # Link to Allocations (List)
+            # Link to Allocations
             for component_name in allocations:
                 matched_component = self._find_node_by_group(component_name, "component")
                 if matched_component:
