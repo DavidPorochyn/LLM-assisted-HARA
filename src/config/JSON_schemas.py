@@ -68,6 +68,8 @@ class FailureListOutput(StrictModel):
 class PhysicalHazardItem(StrictModel):
     hazard: str
     physical_value: str
+    impact_class: str
+    harm_description: str
 
 class PhysicalHazardsOutput(StrictModel):
     physical_hazards: List[PhysicalHazardItem]
