@@ -51,7 +51,7 @@ class FailureModeGenerator():
 
     f = json.loads(failures.get())
     while not failures.empty():
-      f.update(json.loads(failures.get()))
+      f["failures"].extend(json.loads(failures.get())["failures"])
 
     self.output = json.dumps(f)
 
