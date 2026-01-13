@@ -187,26 +187,21 @@ class AiSuiteClient:
             Error: Not Plausible, if not plausible
         """
 
-        system_prompt = f"""Your job is to judge weather the generation of an AI contains irrational statements or halucinations. You goal is to check wheather the output matches the provided system prompt. You strictly answer with PASS (if you detect nothing) or FAIL (if you do).
+        system_prompt = f"""Your job is to judge weather the generation of an AI contains irrational statements or halucinations. 
+        You goal is to check wheather the output matches the provided system prompt. You strictly answer with PASS (if you detect nothing) or (if you do) FAIL:explanation.
         The following was the original system prompt:
         --------------------
         {system_message}
         --------------------
-        Remember STRICT ONLY answer with PASS or FAIL"""
+        Remember STRICT ONLY answer with PASS or FAIL:explanation why it failed"""
 
         raw_response = self.generate_response(to_verify, model, temperature, system_prompt)
-        i = 0
-        while raw_response not in ["PASS", "FAIL"] and i < 10:
-            raw_response = self.generate_response(to_verify, model, temperature, system_prompt)
-            i += 1
-        
-        if i >= 10:
-            raise
         
         if raw_response == "PASS":
             return to_verify
         else:
             print("Hallucination detected!")
+            print(raw_response)
             raise ValueError("The generation contained hallucinations")
         
     def generate_plausible_response_json(self, prompt: str, model: str, temperature: float, system_message: str, schema: type[StrictModel]):

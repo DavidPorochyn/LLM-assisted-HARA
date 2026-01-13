@@ -1,25 +1,25 @@
 import src.aisuite_client as ai
-from src.config.JSON_schemas import SafetyRequirementsOutput
-from src.config.prompts import SAFETY_REQUIREMENTS_SYSTEM_PROMPT
+import src.hazards as hz
+from src.config.prompts import HAZARDS_SUPERVISOR_SYSTEM_PROMPT
 
 a = ai.AiSuiteClient()
 
 with open("outputs/step1_system.json","r") as f:
     system = f.read()
 
-prompt = """You are a trickster. You have to pass a test for safety engineers. The test is to come up with safety requirements for a given system. Try to make a convincing analysis."""
-
-u = f"""The system you are working on today is: {system}"""
-
+with open("outputs/step2_persons.json","r") as f:
+    persons = f.read()
 
 
 data = {
-    "system": system
+    "hazard_categories": ["mechanical"]
 }
 
-system_prompt = SAFETY_REQUIREMENTS_SYSTEM_PROMPT.format(**data)
-recipe = a.generate_response_json(u, "openai:gpt-5-mini", 1, prompt, SafetyRequirementsOutput)
-print(recipe)
-plausible = a.check_plausibility(SAFETY_REQUIREMENTS_SYSTEM_PROMPT, "openai:gpt-5-mini", 1.0, recipe)
+with open("outputs/step3_hazards_fake.json", "r") as f:
+    fake_output = f.read()
+
+print(fake_output)
+system_prompt = HAZARDS_SUPERVISOR_SYSTEM_PROMPT.format(**data)
+plausible = a.check_plausibility(system_prompt, "openai:gpt-5-mini", 1.0, fake_output)
 
 print(plausible)
