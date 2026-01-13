@@ -187,7 +187,7 @@ class AiSuiteClient:
             Error: Not Plausible, if not plausible
         """
 
-        system_prompt = f"""Your job is to judge weather the generation of an AI contains irrational statements or halucinations. You strictly answer with PASS (if you detect nothing) or FAIL (if you do).
+        system_prompt = f"""Your job is to judge weather the generation of an AI contains irrational statements or halucinations. You goal is to check wheather the output matches the provided system prompt. You strictly answer with PASS (if you detect nothing) or FAIL (if you do).
         The following was the original system prompt:
         --------------------
         {system_message}
