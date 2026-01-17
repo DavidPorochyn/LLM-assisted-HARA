@@ -12,3 +12,4 @@ scikit-learn
 networkx
 pyvis
 pydantic
+redis
