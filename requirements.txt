@@ -13,3 +13,5 @@ networkx
 pyvis
 pydantic
 redis
+fakeredis[json]
+pytest

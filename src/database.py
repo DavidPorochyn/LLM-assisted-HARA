@@ -1,10 +1,11 @@
 import redis
 import uuid
+import json
 from pydantic import ValidationError
 from src.config.JSON_schemas import SystemDescription, SingleHazard, HazardListOutput, AsilAssessmentItem, AsilDeterminationOutput, SilAssessmentItem, SilDeterminationOutput, DalAssessmentItem, DalDeterminationOutput, PlAssessmentItem, PlDeterminationOutput, MedicalAssessmentItem, MedicalDeterminationOutput, MilAssessmentItem, MilDeterminationOutput, PhysicalHazardItem, PhysicalHazardsOutput, FailureItem, FailureListOutput, SingleSafetyGoal, SafetyGoalsListOutput, SingleSafetyRequirement, SafetyRequirementsOutput
 
 class SafetyDataManager:
-    def __init__(self, redis_client: redis.Redis):
+    def __init__(self, redis_client):
         self.r = redis_client
 
     def _get_deterministic_id(self, content: str) -> str:
@@ -18,8 +19,8 @@ class SafetyDataManager:
         else:
             res = self.r.json().get(f"{prefix}")
         if not res:
-            raise KeyError("Unknown hazard uuid")
-        return res[0]
+            raise KeyError(f"Unknown uuid: {uuid}")
+        return res
     
     def model_save_system(self, system_json:str):
         data = SystemDescription.model_validate_json(system_json)
@@ -85,7 +86,7 @@ class SafetyDataManager:
         
         hazard_ref_id = self._get_deterministic_id(data_obj.hazard.description)
         
-        unique_string = f"{data_obj.goal_description}:{hazard_ref_id}"
+        unique_string = f"{data_obj.goal_description}"
         g_id = self._get_deterministic_id(unique_string)
         
         data_dict = data_obj.model_dump(mode="json")
@@ -179,6 +180,149 @@ class SafetyDataManager:
             ids.append(id)
         return ids
     
+    def model_load_system(self) -> str:
+        system = self.get_system()
+        return json.dumps(system)
+    
+    def model_load_hazard(self, hazard_uuid):
+        hazard = self.get_hazard(hazard_uuid)
+        del hazard["id"]
+        return json.dumps(hazard)
+    
+    def model_load_assessment(self, hazard_uuid):
+        assessment = self.get_assessment(hazard_uuid)
+        hazard = json.loads(self.model_load_hazard(hazard_uuid))
+        
+        del assessment["hazard_id"]
+        assessment["hazard_description"] = hazard["description"]
+        return json.dumps(assessment)
+    
+    def model_load_physical(self, hazard_uuid):
+        physical = self.get_physical(hazard_uuid)
+        hazard = json.loads(self.model_load_hazard(hazard_uuid))
+
+        del physical["hazard_id"]
+        physical["hazard"] = hazard["description"]
+        return json.dumps(physical)
+
+    def model_load_failure(self, failure_uuid):
+        failure = self.get_failure(failure_uuid)
+        h_id = failure["hazard_id"]
+        hazard = json.loads(self.model_load_hazard(h_id))
+
+        del failure["hazard_id"]
+        del failure["id"]
+        failure["hazard"] = hazard
+
+        return json.dumps(failure)
+    
+    def model_load_goal(self, goal_uuid):
+        goal = self.get_goal(goal_uuid)
+        h_id = goal["hazard_id"]
+        hazard = json.loads(self.model_load_hazard(h_id))
+
+        del goal["id"]
+        del goal["hazard_id"]
+        goal["hazard"] = hazard
+
+        return json.dumps(goal)
+
+    def model_load_requirement(self, requirement_uuid):
+        requirement = self.get_requirement(requirement_uuid)
+
+        del requirement["id"]
+        
+        goals = []
+        for g_id in requirement["safety_goal"]:
+            goal = json.loads(self.model_load_goal(g_id))
+            goals.append(goal["goal_description"])
+        
+        requirement["safety_goal"] = goals
+        return json.dumps(requirement)
+
+    def model_load_hazards(self):
+        h_list = self.get_hazards()
+
+        hazards = {"hazard_list" : []}
+
+        for h_id in h_list:
+            hazards["hazard_list"].append(json.loads(self.model_load_hazard(h_id)))
+        
+        return json.dumps(hazards)
+    
+    def model_load_failures(self):
+        f_list = self.get_failures()
+        failures = {"failures": []}
+        for f_id in f_list:
+            failures["failures"].append(json.loads(self.model_load_failure(f_id)))
+        return json.dumps(failures)
+
+    def model_load_goals(self):
+        g_list = self.get_goals()
+        goals = {"safety_goals": []}
+        for g_id in g_list:
+            goals["safety_goals"].append(json.loads(self.model_load_goal(g_id)))
+        return json.dumps(goals)
+
+    def model_load_requirements(self):
+        r_list = self.get_requirements()
+        requirements = {"safety_requirements": []}
+        for r_id in r_list:
+            requirements["safety_requirements"].append(json.loads(self.model_load_requirement(r_id)))
+        return json.dumps(requirements)
+
+    def model_load_physicals(self):
+        p_list = self.get_physicals()
+        physicals = {"physical_hazards": []}
+        for p_id in p_list:
+            physicals["physical_hazards"].append(json.loads(self.model_load_physical(p_id)))
+        return json.dumps(physicals)
+
+    def view_save_system(self, system_json: str):
+        pass
+
+    def view_save_hazard(self, hazard_json: str):
+        pass
+
+    def view_save_assessment(self, assessment_json: str):
+        pass
+
+    def view_save_physical(self, physical_json: str):
+        pass
+
+    def view_save_failure(self, failure_json: str):
+        pass
+
+    def view_save_goal(self, goal_json: str):
+        pass
+
+    def view_save_requirement(self, req_json: str):
+        pass
+
+    def view_load_system(self):
+        pass
+
+    def view_load_hazard(self, hazard_uuid):
+        pass
+
+    def view_load_assessment(self, hazard_uuid):
+        pass
+
+    def view_load_physical(self, hazard_uuid):
+        pass
+
+    def view_load_failure(self, failure_uuid):
+        pass
+
+    def view_load_goal(self, hazard_uuid):
+        pass
+
+    def view_load_requirement(self, requirement_uuid):
+        pass
+
+    def get_system(self):
+        return self._get_type("system")
+
     def get_hazard(self, hazard_uuid):
         return self._get_type("hazard", hazard_uuid)
 
@@ -198,22 +342,22 @@ class SafetyDataManager:
         return self._get_type("physical", hazard_uuid)
     
     def get_hazards(self):
-        return self._get_type("hazards")
+        return self.r.smembers("index:hazards")
 
     def get_failures(self):
-        return self._get_type("failures")
+        return self.r.smembers("index:failures")
 
     def get_goals(self):
-        return self._get_type("goals")
+        return self.r.smembers("index:goals")
 
     def get_requirements(self):
-        return self._get_type("requirements")
+        return self.r.smembers("index:requirements")
 
     def get_assessments(self):
-        return self._get_type("assessments")
+        return self.r.smembers("index:assessments")
 
     def get_physicals(self):
-        return self._get_type("physicals")
+        return self.r.smembers("index:physicals")
     
     def _delete_type(self, prefix: str, uuid_str: str, index_name: None | str = None):
         """Helper to delete the object and remove its ID from the index set."""
@@ -223,7 +367,7 @@ class SafetyDataManager:
         # 2. Remove the ID from the global set (Index)
         if index_name:
             self.r.srem(index_name, uuid_str)
-
+    
     def delete_hazard(self, hazard_uuid):
         self._delete_type("hazard", hazard_uuid, "index:hazards")
 
