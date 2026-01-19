@@ -66,11 +66,11 @@ class SafetyRequirementsGenerator():
             safety_goals = []
             allocations = []
             for i in c:
-                sg = requirements_json[i]["safety_goal"]
-                safety_goals.append(sg)
+                for sg in requirements_json[i]["safety_goal"]:
+                    safety_goals.append(sg)
 
-                al = requirements_json[i]["allocation"]
-                allocations.append(al)
+                for al in requirements_json[i]["allocation"]:
+                    allocations.append(al)
 
             req["safety_goal"] = safety_goals
             req["allocation"] = allocations

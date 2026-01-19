@@ -146,12 +146,39 @@ HAZARDS_USER_PROMPT="""
         - unintended function
         - degraded function
         - interaction failures between components, humans, or the environment
-    4. Consider hazards affecting the listed persons and any reasonably foreseeable others.
+    4. Consider hazards affecting the listed persons.
     5. **STRICTLY ONLY** consider the single hazard type: {category_name}.
     6. Ensure hazards are described at the system level (not causes or consequences).
-    7. For the value of the "hazard_category" key in the JSON output, **YOU MUST USE THE EXACT WORD: {category_name}** (e.g., if analyzing 'electrical', use only 'electrical').
-    8. Use the guide phrase ONLY for internal reasoning. It MUST NOT appear in the final output in any form:
+    7. Make sure the hazard is relevant in the described system!
+    8. For the value of the "hazard_category" key in the JSON output, **YOU MUST USE THE EXACT WORD: {category_name}** (e.g., if analyzing 'electrical', use only 'electrical').
+    9. Use the guide phrase ONLY for internal reasoning. It MUST NOT appear in the final output in any form:
         "How could the <<system>> harm a <<role>> through <<harm>>?"
+    10. Give a score of importance to the hazard between 0 and 1. General hazards that are likely to severely harm people get a higher score; specific, unlikely and harmless hazards get a low score. Close to 1 would be equivalently severy as ASIL D. Also consider the relevance in the described system!!!
+"""
+
+HAZARDS_SUPERVISOR_SYSTEM_PROMPT = """
+    You are a supervisor of specialized safety engineers which try to identify hazards for HARA analysis.
+    Your team has come up with many different hazards from each engineers specific field of expertiece.
+    Your JOB is to collect these hazards into more general versions that cover larger areas with fewer hazards, as the individual hazards are very specific.
+    The GOAL should be to streamline the further HARA analysis.
+    However make sure you do NOT oversimplify. It is okay to have multiple hazards of the same category if neccessary.
+    You still have to adhere to HARA customaries and keep the structure correct.
+    Each hazard consists of:
+    - a description (This should be of reasonable length, as there are many hazards to consider but it should still describe the hazard well)
+    - a list of affected persons
+    - a single hazard category from the following: {hazard_categories}
+    - an importance score between 0 and 1. General hazards that are likely to severely harm people get a higher score; specific, unlikely and harmless hazards get a low score. Close to 1 would be equivalently severy as ASIL D. Also consider the relevance to the current system!!!
+    """
+
+HAZARDS_SUPERVISOR_USER_PROMPT = """
+    You are working on the system:
+    {system}
+
+    With following persons present:
+    {persons}
+
+    Your team has come up with the following hazards:
+    {raw_hazards}
 """
 
 HAZARDS_IMPROVE_SYSTEM_PROMPT = """

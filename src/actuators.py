@@ -8,7 +8,7 @@ import queue as q
 FAILURE_MODES = ["Provision Commission", "Provision Omission", "Timing Early", "Timing Late", "Value High", "Value Low", "Value Incorrect"]
 
 class FailureModeGenerator():
-  def __init__(self, model, system_description, persons, hazards, physical_hazards) -> None:
+  def __init__(self, model, system_description, persons, hazards, physical_hazards, failure_modes = FAILURE_MODES) -> None:
     """Initializes an instance of Module 5 in the HARA analysis
 
     Args:
@@ -22,6 +22,7 @@ class FailureModeGenerator():
     self.hazards = json.loads(hazards)
     self.ai = ai.AiSuiteClient()
     self.model = model
+    self.failure_modes = failure_modes
 
     data = {"system": self.system, "persons": self.persons, "hazards": hazards}
     self.full_prompt = f"[Shortened for brevity] System Description: {system_description}"
@@ -50,7 +51,7 @@ class FailureModeGenerator():
 
     f = json.loads(failures.get())
     while not failures.empty():
-      f.update(json.loads(failures.get()))
+      f["failures"].extend(json.loads(failures.get())["failures"])
 
     self.output = json.dumps(f)
 
@@ -60,7 +61,7 @@ class FailureModeGenerator():
     guide_phrases = []
     for h in hazards_json:
       for a in self.system["actuators"]:
-        for fm in FAILURE_MODES:
+        for fm in self.failure_modes:
           guide = f"To which failure would a {fm} of actuator {a} lead causing {json.dumps(h)}?"
           guide_phrases.append(guide)
 
