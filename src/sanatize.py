@@ -15,43 +15,6 @@ def sanatize_system(x: Any) -> dict:
 
 
 
-def sanatize_records_list(
-    x: Any,
-    required_keys: list[str],
-    wrapper_keys: tuple[str, ...] = ("items", "hazards", "hazard_list", "asil_assessment", "records"),
-    keep_extras: bool = False,
-) -> list[dict]:
-    x = _parse_json_maybe(x)
-
-    # unwrap dict {"hazards":[...]} etc.
-    if isinstance(x, dict):
-        for k in wrapper_keys:
-            v = x.get(k)
-            if isinstance(v, list):
-                x = v
-                break
-
-    if not isinstance(x, list):
-        return []
-
-    out = []
-    for row in x:
-        if not isinstance(row, dict):
-            continue
-
-        clean = {k: str(row.get(k, "") or "").strip() for k in required_keys}
-
-        if keep_extras:
-            for k, v in row.items():
-                if k not in clean:
-                    clean[k] = v
-
-        # drop fully empty rows
-        if any(clean.values()):
-            out.append(clean)
-
-    return out
-
 def _parse_json_maybe(x: Any) -> Any:
     if isinstance(x, str) and x.strip():
         try:
@@ -90,41 +53,6 @@ def sanatize_hazards(x: Any) -> list[dict]:
             out.append(clean)
 
     return out
-
-def sanatize_asil(x: Any) -> list[dict]:
-    x = _parse_json_maybe(x)
-
-
-    if isinstance(x, dict):
-        for k in ("asil_assessment", "items", "records"):
-            v = x.get(k)
-            if isinstance(v, list):
-                x = v
-                break
-
-    if not isinstance(x, list):
-        return []
-
-    out = []
-    for row in x:
-        if not isinstance(row, dict):
-            continue
-
-        clean = {
-            "hazard_id": str(row.get("hazard_id", "") or "").strip(),
-            "hazard_description": str(row.get("hazard_description", "") or "").strip(),
-            "severity": str(row.get("severity", "") or "").strip(),
-            "exposure": str(row.get("exposure", "") or "").strip(),
-            "controllability": str(row.get("controllability", "") or "").strip(),
-            "asil": str(row.get("asil", "") or "").strip(),
-            "reasoning": str(row.get("reasoning", "") or "").strip(),
-        }
-
-        if any(clean.values()):
-            out.append(clean)
-
-    return out
-
 
 def sanatize_safety_rating(x: Any) -> dict:
     """Sanitize multi-domain safety rating output.
@@ -246,6 +174,109 @@ def sanatize_physical_impacts(x: Any) -> list[dict]:
 
     return out
 
+def sanatize_safety_goals(x: Any) -> list[dict]:
+    """Sanitize safety goals output.
+
+    Expected input structure:
+    {"safety_goals": [{"hazard": {...}, "goal_description": "..."}, ...]}
+
+    Returns a flat list of goals with hazard info included.
+    """
+    x = _parse_json_maybe(x)
+
+    if isinstance(x, dict) and isinstance(x.get("safety_goals"), list):
+        x = x["safety_goals"]
+
+    if not isinstance(x, list):
+        return []
+
+    out = []
+    for i, row in enumerate(x, start=1):
+        if not isinstance(row, dict):
+            continue
+
+        # Extract hazard info (can be nested or flattened)
+        hz = row.get("hazard", {})
+        if isinstance(hz, str):
+            hz = {"description": hz}
+        if not isinstance(hz, dict):
+            hz = {}
+
+        hazard_desc = str(hz.get("description") or row.get("hazard_description") or "").strip()
+        hazard_cat = str(hz.get("hazard_category") or row.get("hazard_category") or "").strip()
+        person_aff = hz.get("person_affected") or row.get("person_affected") or []
+        if isinstance(person_aff, list):
+            person_aff = ", ".join(str(p) for p in person_aff)
+        person_aff = str(person_aff).strip()
+
+        goal_id = str(row.get("goal_id", "") or "").strip()
+        if not goal_id:
+            goal_id = f"SG-{i:03d}"
+
+        clean = {
+            "goal_id": goal_id,
+            "goal_description": str(row.get("goal_description", "") or "").strip(),
+            "hazard_description": hazard_desc,
+            "hazard_category": hazard_cat,
+            "person_affected": person_aff,
+        }
+
+        if clean["goal_description"]:
+            out.append(clean)
+
+    return out
+
+
+def sanatize_safety_requirements(x: Any) -> list[dict]:
+    """Sanitize safety requirements output.
+
+    Expected input structure:
+    {"safety_requirements": [{"description": "...", "safety_goal": [...], "allocation": [...]}, ...]}
+
+    Returns a flat list of requirements.
+    """
+    x = _parse_json_maybe(x)
+
+    if isinstance(x, dict) and isinstance(x.get("safety_requirements"), list):
+        x = x["safety_requirements"]
+
+    if not isinstance(x, list):
+        return []
+
+    out = []
+    for i, row in enumerate(x, start=1):
+        if not isinstance(row, dict):
+            continue
+
+        req_id = str(row.get("requirement_id", "") or "").strip()
+        if not req_id:
+            req_id = f"SR-{i:03d}"
+
+        # Handle safety_goal as list or string
+        safety_goal = row.get("safety_goal", [])
+        if isinstance(safety_goal, list):
+            safety_goal = "; ".join(str(g) for g in safety_goal)
+        safety_goal = str(safety_goal).strip()
+
+        # Handle allocation as list or string
+        allocation = row.get("allocation", [])
+        if isinstance(allocation, list):
+            allocation = ", ".join(str(a) for a in allocation)
+        allocation = str(allocation).strip()
+
+        clean = {
+            "requirement_id": req_id,
+            "description": str(row.get("description", "") or "").strip(),
+            "safety_goal": safety_goal,
+            "allocation": allocation,
+        }
+
+        if clean["description"]:
+            out.append(clean)
+
+    return out
+
+
 def sanatize_failures(x):
 
     if isinstance(x, str) and x.strip():
@@ -266,21 +297,28 @@ def sanatize_failures(x):
         if not isinstance(r, dict):
             continue
 
+        # Handle both nested hazard format and already-flattened format
         hz = r.get("hazard", {})
         if isinstance(hz, str):
             hz = {"description": hz}
         if not isinstance(hz, dict):
             hz = {}
 
+        # Get hazard fields - prefer nested format, fall back to flattened
+        hazard_desc = (hz.get("description") or r.get("hazard_description") or "").strip()
+        hazard_cat = (hz.get("hazard_category") or r.get("hazard_category") or "").strip()
+        person_aff = hz.get("person_affected") or r.get("person_affected") or ""
+        if isinstance(person_aff, list):
+            person_aff = ", ".join(str(p) for p in person_aff)
+        person_aff = str(person_aff).strip()
+
         out.append({
             "actuator": (r.get("actuator") or "").strip(),
             "failure_mode": (r.get("failure_mode") or "").strip(),
             "failure_description": (r.get("failure_description") or "").strip(),
-
-
-            "hazard_description": (hz.get("description") or "").strip(),
-            "hazard_category": (hz.get("hazard_category") or "").strip(),
-            "person_affected": str(hz.get("person_affected") or "").strip(),
+            "hazard_description": hazard_desc,
+            "hazard_category": hazard_cat,
+            "person_affected": person_aff,
         })
 
     out = [r for r in out if r["actuator"] or r["failure_description"] or r["failure_mode"]]
