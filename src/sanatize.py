@@ -15,43 +15,6 @@ def sanatize_system(x: Any) -> dict:
 
 
 
-def sanatize_records_list(
-    x: Any,
-    required_keys: list[str],
-    wrapper_keys: tuple[str, ...] = ("items", "hazards", "hazard_list", "asil_assessment", "records"),
-    keep_extras: bool = False,
-) -> list[dict]:
-    x = _parse_json_maybe(x)
-
-    # unwrap dict {"hazards":[...]} etc.
-    if isinstance(x, dict):
-        for k in wrapper_keys:
-            v = x.get(k)
-            if isinstance(v, list):
-                x = v
-                break
-
-    if not isinstance(x, list):
-        return []
-
-    out = []
-    for row in x:
-        if not isinstance(row, dict):
-            continue
-
-        clean = {k: str(row.get(k, "") or "").strip() for k in required_keys}
-
-        if keep_extras:
-            for k, v in row.items():
-                if k not in clean:
-                    clean[k] = v
-
-        # drop fully empty rows
-        if any(clean.values()):
-            out.append(clean)
-
-    return out
-
 def _parse_json_maybe(x: Any) -> Any:
     if isinstance(x, str) and x.strip():
         try:
@@ -90,41 +53,6 @@ def sanatize_hazards(x: Any) -> list[dict]:
             out.append(clean)
 
     return out
-
-def sanatize_asil(x: Any) -> list[dict]:
-    x = _parse_json_maybe(x)
-
-
-    if isinstance(x, dict):
-        for k in ("asil_assessment", "items", "records"):
-            v = x.get(k)
-            if isinstance(v, list):
-                x = v
-                break
-
-    if not isinstance(x, list):
-        return []
-
-    out = []
-    for row in x:
-        if not isinstance(row, dict):
-            continue
-
-        clean = {
-            "hazard_id": str(row.get("hazard_id", "") or "").strip(),
-            "hazard_description": str(row.get("hazard_description", "") or "").strip(),
-            "severity": str(row.get("severity", "") or "").strip(),
-            "exposure": str(row.get("exposure", "") or "").strip(),
-            "controllability": str(row.get("controllability", "") or "").strip(),
-            "asil": str(row.get("asil", "") or "").strip(),
-            "reasoning": str(row.get("reasoning", "") or "").strip(),
-        }
-
-        if any(clean.values()):
-            out.append(clean)
-
-    return out
-
 
 def sanatize_safety_rating(x: Any) -> dict:
     """Sanitize multi-domain safety rating output.

@@ -7,7 +7,7 @@ def edit_string_list(label: str, values: list[str], key: str) -> list[str]:
     edited = st.data_editor(
         df,
         num_rows="dynamic",
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         key=key,
     )
@@ -36,7 +36,7 @@ def edit_records_table(
     edited = st.data_editor(
         df,
         num_rows="dynamic",
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         key=key,
         column_config=column_config or {},
