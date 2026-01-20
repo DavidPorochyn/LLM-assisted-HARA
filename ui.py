@@ -444,7 +444,7 @@ with tabs[1]:
 
     if st.button("Run Step 2 (Generate Hazards)"):
         system_data = sanatize_system(db.get_system_or_default())
-        system_obj  = get_step("system_json", default={}, sanitize=sanatize_system)
+        system_obj = get_step("system_json", default={}, sanitize=sanatize_system)
         persons_obj = get_step("persons_json", default={}, sanitize=lambda x: x if isinstance(x, dict) else {})
         hazards_obj = get_step("hazards_json", default=[], sanitize=sanatize_hazards)
 
@@ -530,39 +530,13 @@ with tabs[1]:
 
     hazards_obj = sanatize_hazards(db.get_hazards_or_default())
 
-    if not hazards_obj:
-        st.info("No hazards yet.")
-    else:
-        # create view table
-        view = []
-        for r in hazards_obj:
-            view.append({
-                "hazard_id": r.get("hazard_id", ""),
-                "description": r.get("description", ""),
-                "hazard_category": r.get("hazard_category", ""),
-                "person_affected": r.get("person_affected", ""),
-            })
+    col_config = {
+        "hazard_id": st.column_config.TextColumn("ID", width="small", disabled=True),
+        "description": st.column_config.TextColumn("Description", width="large"),
+        "hazard_category": st.column_config.TextColumn("Category", width="medium"),
+        "person_affected": st.column_config.TextColumn("Person affected", width="medium"),
+    }
 
-        updated = st.data_editor(
-            view,
-            use_container_width=True,
-            hide_index=True,
-            num_rows="fixed",
-            column_config={
-                "hazard_id": st.column_config.TextColumn("ID", width="small", disabled=True),
-                "description": st.column_config.TextColumn("Description", width="large"),
-                "hazard_category": st.column_config.TextColumn("Category", width="medium"),
-                "person_affected": st.column_config.TextColumn("Person affected", width="medium"),
-            },
-            key="hazards_editor_v2",  # new key prevents stale layout
-        )
-        view_before = view
-        if st.button("Save edits", key="hazards_save_v2"):
-            # write back editable fields by index (hazards list is stable)
-            for i in range(len(hazards_obj)):
-                hazards_obj[i]["description"] = (updated[i].get("description") or "").strip()
-                hazards_obj[i]["hazard_category"] = (updated[i].get("hazard_category") or "").strip()
-                hazards_obj[i]["person_affected"] = (updated[i].get("person_affected") or "").strip()
 
     with st.form("hazards_edit_form", border=True):
         updated = edit_records_table(
@@ -572,6 +546,16 @@ with tabs[1]:
             key="hazards_editor",
             column_config=col_config,
         )
+        # create view table
+        view = []
+        for r in hazards_obj:
+            view.append({
+                "hazard_id": r.get("hazard_id", ""),
+                "description": r.get("description", ""),
+                "hazard_category": r.get("hazard_category", ""),
+                "person_affected": r.get("person_affected", ""),
+            })
+        view_before = view
         changes = compute_row_changes(view_before, updated, id_field="hazard_id")
         if changes:
             log_event(
@@ -860,6 +844,7 @@ with tabs[3]:
             row_id = (r.get("hazard_id") or "").strip() or f"row_{i}"
 
             hazard = (r.get("hazard") or "").strip()
+            harm = (r.get("harm_description") or "").strip()
 
             view.append({
                 "_row_id": row_id,
