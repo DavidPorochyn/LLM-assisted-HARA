@@ -44,11 +44,11 @@ class SafetyDataManager:
                 except ValidationError:
                     pass
             raise ValueError("Unknown Assessment!")
-        
+
         data = match_model(assessment_json)
         hazard_id = self._get_deterministic_id(data.hazard_description)
         data = data.model_dump(mode="json")
-        del data["hazard_description"]
+        # Keep hazard_description for display purposes (don't delete it)
         data["hazard_id"] = hazard_id
         self.r.json().set(f"assessment:{hazard_id}", "$", data)
         self.r.sadd("index:assessments", hazard_id)
@@ -191,10 +191,10 @@ class SafetyDataManager:
     
     def model_load_assessment(self, hazard_uuid):
         assessment = self.get_assessment(hazard_uuid)
-        hazard = json.loads(self.model_load_hazard(hazard_uuid))
-        
-        del assessment["hazard_id"]
-        assessment["hazard_description"] = hazard["description"]
+        # hazard_description is now stored directly in the assessment
+        # Remove hazard_id from output (it's internal)
+        if "hazard_id" in assessment:
+            del assessment["hazard_id"]
         return json.dumps(assessment)
     
     def model_load_physical(self, hazard_uuid):

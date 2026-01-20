@@ -237,7 +237,6 @@ for key in [
 
 st.session_state.setdefault("safety_domain", "auto")
 st.session_state.setdefault("use_uml", False)
-st.session_state.setdefault("safety_rating_meta", {})  # Store rating metadata
 
 # Create tabs
 tabs = st.tabs([
@@ -373,24 +372,28 @@ with tabs[0]:
     # Import from JSON file
     st.divider()
     st.subheader("Import from JSON")
-    uploaded_system = st.file_uploader(
-        "Upload System JSON file",
-        type=["json"],
-        key="import_system",
-        help="Import a system definition from a JSON file",
-    )
-    if uploaded_system is not None:
-        data, err = import_json_file(uploaded_system)
-        if err:
-            st.error(err)
-        elif data:
-            system = sanatize_system(data)
-            success, save_err = db.save_system(system)
-            if success:
-                st.success("System imported successfully!")
-                st.rerun()
+    with st.form("import_system_form", clear_on_submit=True):
+        uploaded_system = st.file_uploader(
+            "Upload System JSON file",
+            type=["json"],
+            key="import_system",
+            help="Import a system definition from a JSON file",
+        )
+        if st.form_submit_button("Import System"):
+            if uploaded_system is None:
+                st.warning("Please select a file first.")
             else:
-                st.error(f"Failed to save: {save_err}")
+                data, err = import_json_file(uploaded_system)
+                if err:
+                    st.error(err)
+                elif data:
+                    system = sanatize_system(data)
+                    success, save_err = db.save_system(system)
+                    if success:
+                        st.success("System imported successfully!")
+                        st.rerun()
+                    else:
+                        st.error(f"Failed to save: {save_err}")
 
 
 # =============================================================================
@@ -487,24 +490,28 @@ with tabs[1]:
     # Import from JSON file
     st.divider()
     st.subheader("Import from JSON")
-    uploaded_hazards = st.file_uploader(
-        "Upload Hazards JSON file",
-        type=["json"],
-        key="import_hazards",
-        help="Import hazards from a JSON file (expects 'hazard_list' array or direct array)",
-    )
-    if uploaded_hazards is not None:
-        data, err = import_json_file(uploaded_hazards)
-        if err:
-            st.error(err)
-        elif data:
-            hazards = sanatize_hazards(data)
-            success, save_err, _ = db.save_hazards(hazards)
-            if success:
-                st.success(f"Imported {len(hazards)} hazards!")
-                st.rerun()
+    with st.form("import_hazards_form", clear_on_submit=True):
+        uploaded_hazards = st.file_uploader(
+            "Upload Hazards JSON file",
+            type=["json"],
+            key="import_hazards",
+            help="Import hazards from a JSON file (expects 'hazard_list' array or direct array)",
+        )
+        if st.form_submit_button("Import Hazards"):
+            if uploaded_hazards is None:
+                st.warning("Please select a file first.")
             else:
-                st.error(f"Failed to save: {save_err}")
+                data, err = import_json_file(uploaded_hazards)
+                if err:
+                    st.error(err)
+                elif data:
+                    hazards = sanatize_hazards(data)
+                    success, save_err, _ = db.save_hazards(hazards)
+                    if success:
+                        st.success(f"Imported {len(hazards)} hazards!")
+                        st.rerun()
+                    else:
+                        st.error(f"Failed to save: {save_err}")
 
 
 # =============================================================================
@@ -560,14 +567,6 @@ with tabs[2]:
                     )
 
             rating_data = sanatize_safety_rating(out)
-            # Store metadata in session for display
-            st.session_state.safety_rating_meta = {
-                "standard": rating_data.get("standard", ""),
-                "standard_code": rating_data.get("standard_code", ""),
-                "domain": rating_data.get("domain", ""),
-                "assessment_key": rating_data.get("assessment_key", ""),
-                "rating_field": rating_data.get("rating_field", ""),
-            }
             success, err, _ = db.save_assessments(rating_data)
             if success:
                 st.success(f"Safety ratings generated using {domain_info['standard_name']}!")
@@ -579,7 +578,7 @@ with tabs[2]:
     st.subheader("Intermediate Results")
 
     assessments = db.load_assessments()[0] or []
-    rating_meta = st.session_state.get("safety_rating_meta", {})
+    rating_meta = db.load_safety_rating_meta()
 
     if not assessments:
         st.info("No safety rating data yet. Run Step 3 to generate.")
@@ -641,31 +640,28 @@ with tabs[2]:
     # Import from JSON file
     st.divider()
     st.subheader("Import from JSON")
-    uploaded_rating = st.file_uploader(
-        "Upload Safety Rating JSON file",
-        type=["json"],
-        key="import_rating",
-        help="Import safety ratings from a JSON file",
-    )
-    if uploaded_rating is not None:
-        data, err = import_json_file(uploaded_rating)
-        if err:
-            st.error(err)
-        elif data:
-            rating_data = sanatize_safety_rating(data)
-            st.session_state.safety_rating_meta = {
-                "standard": rating_data.get("standard", ""),
-                "standard_code": rating_data.get("standard_code", ""),
-                "domain": rating_data.get("domain", ""),
-                "assessment_key": rating_data.get("assessment_key", ""),
-                "rating_field": rating_data.get("rating_field", ""),
-            }
-            success, save_err, _ = db.save_assessments(rating_data)
-            if success:
-                st.success(f"Imported {len(rating_data.get('assessments', []))} safety ratings!")
-                st.rerun()
+    with st.form("import_rating_form", clear_on_submit=True):
+        uploaded_rating = st.file_uploader(
+            "Upload Safety Rating JSON file",
+            type=["json"],
+            key="import_rating",
+            help="Import safety ratings from a JSON file",
+        )
+        if st.form_submit_button("Import Safety Rating"):
+            if uploaded_rating is None:
+                st.warning("Please select a file first.")
             else:
-                st.error(f"Failed to save: {save_err}")
+                data, err = import_json_file(uploaded_rating)
+                if err:
+                    st.error(err)
+                elif data:
+                    rating_data = sanatize_safety_rating(data)
+                    success, save_err, _ = db.save_assessments(rating_data)
+                    if success:
+                        st.success(f"Imported {len(rating_data.get('assessments', []))} safety ratings!")
+                        st.rerun()
+                    else:
+                        st.error(f"Failed to save: {save_err}")
 
 
 # =============================================================================
@@ -811,24 +807,28 @@ with tabs[3]:
     # Import from JSON file
     st.divider()
     st.subheader("Import from JSON")
-    uploaded_physical = st.file_uploader(
-        "Upload Physical Impacts JSON file",
-        type=["json"],
-        key="import_physical",
-        help="Import physical impacts from a JSON file (expects 'physical_hazards' array or direct array)",
-    )
-    if uploaded_physical is not None:
-        data, err = import_json_file(uploaded_physical)
-        if err:
-            st.error(err)
-        elif data:
-            phys = sanatize_physical_impacts(data)
-            success, save_err, _ = db.save_physical_impacts(phys)
-            if success:
-                st.success(f"Imported {len(phys)} physical impacts!")
-                st.rerun()
+    with st.form("import_physical_form", clear_on_submit=True):
+        uploaded_physical = st.file_uploader(
+            "Upload Physical Impacts JSON file",
+            type=["json"],
+            key="import_physical",
+            help="Import physical impacts from a JSON file (expects 'physical_hazards' array or direct array)",
+        )
+        if st.form_submit_button("Import Physical Impacts"):
+            if uploaded_physical is None:
+                st.warning("Please select a file first.")
             else:
-                st.error(f"Failed to save: {save_err}")
+                data, err = import_json_file(uploaded_physical)
+                if err:
+                    st.error(err)
+                elif data:
+                    phys = sanatize_physical_impacts(data)
+                    success, save_err, _ = db.save_physical_impacts(phys)
+                    if success:
+                        st.success(f"Imported {len(phys)} physical impacts!")
+                        st.rerun()
+                    else:
+                        st.error(f"Failed to save: {save_err}")
 
 
 # =============================================================================
@@ -972,24 +972,28 @@ with tabs[4]:
     # Import from JSON file
     st.divider()
     st.subheader("Import from JSON")
-    uploaded_failures = st.file_uploader(
-        "Upload Failure Modes JSON file",
-        type=["json"],
-        key="import_failures",
-        help="Import failure modes from a JSON file (expects 'failures' array or direct array)",
-    )
-    if uploaded_failures is not None:
-        data, err = import_json_file(uploaded_failures)
-        if err:
-            st.error(err)
-        elif data:
-            failures = sanatize_failures(data)
-            success, save_err, _ = db.save_failures(failures)
-            if success:
-                st.success(f"Imported {len(failures)} failure modes!")
-                st.rerun()
+    with st.form("import_failures_form", clear_on_submit=True):
+        uploaded_failures = st.file_uploader(
+            "Upload Failure Modes JSON file",
+            type=["json"],
+            key="import_failures",
+            help="Import failure modes from a JSON file (expects 'failures' array or direct array)",
+        )
+        if st.form_submit_button("Import Failure Modes"):
+            if uploaded_failures is None:
+                st.warning("Please select a file first.")
             else:
-                st.error(f"Failed to save: {save_err}")
+                data, err = import_json_file(uploaded_failures)
+                if err:
+                    st.error(err)
+                elif data:
+                    failures = sanatize_failures(data)
+                    success, save_err, _ = db.save_failures(failures)
+                    if success:
+                        st.success(f"Imported {len(failures)} failure modes!")
+                        st.rerun()
+                    else:
+                        st.error(f"Failed to save: {save_err}")
 
 
 # =============================================================================
@@ -1100,23 +1104,27 @@ with tabs[5]:
     # Import from JSON file
     st.divider()
     st.subheader("Import from JSON")
-    uploaded_goals = st.file_uploader(
-        "Upload Safety Goals JSON file",
-        type=["json"],
-        key="import_goals",
-        help="Import safety goals from a JSON file",
-    )
-    if uploaded_goals is not None:
-        data, err = import_json_file(uploaded_goals)
-        if err:
-            st.error(err)
-        elif data:
-            success, save_err, _ = db.save_goals(data)
-            if success:
-                st.success("Safety goals imported successfully!")
-                st.rerun()
+    with st.form("import_goals_form", clear_on_submit=True):
+        uploaded_goals = st.file_uploader(
+            "Upload Safety Goals JSON file",
+            type=["json"],
+            key="import_goals",
+            help="Import safety goals from a JSON file",
+        )
+        if st.form_submit_button("Import Safety Goals"):
+            if uploaded_goals is None:
+                st.warning("Please select a file first.")
             else:
-                st.error(f"Failed to save: {save_err}")
+                data, err = import_json_file(uploaded_goals)
+                if err:
+                    st.error(err)
+                elif data:
+                    success, save_err, _ = db.save_goals(data)
+                    if success:
+                        st.success("Safety goals imported successfully!")
+                        st.rerun()
+                    else:
+                        st.error(f"Failed to save: {save_err}")
 
 
 # =============================================================================
@@ -1232,23 +1240,27 @@ with tabs[6]:
     # Import from JSON file
     st.divider()
     st.subheader("Import from JSON")
-    uploaded_reqs = st.file_uploader(
-        "Upload Safety Requirements JSON file",
-        type=["json"],
-        key="import_reqs",
-        help="Import safety requirements from a JSON file",
-    )
-    if uploaded_reqs is not None:
-        data, err = import_json_file(uploaded_reqs)
-        if err:
-            st.error(err)
-        elif data:
-            success, save_err, _ = db.save_requirements(data)
-            if success:
-                st.success("Safety requirements imported successfully!")
-                st.rerun()
+    with st.form("import_reqs_form", clear_on_submit=True):
+        uploaded_reqs = st.file_uploader(
+            "Upload Safety Requirements JSON file",
+            type=["json"],
+            key="import_reqs",
+            help="Import safety requirements from a JSON file",
+        )
+        if st.form_submit_button("Import Safety Requirements"):
+            if uploaded_reqs is None:
+                st.warning("Please select a file first.")
             else:
-                st.error(f"Failed to save: {save_err}")
+                data, err = import_json_file(uploaded_reqs)
+                if err:
+                    st.error(err)
+                elif data:
+                    success, save_err, _ = db.save_requirements(data)
+                    if success:
+                        st.success("Safety requirements imported successfully!")
+                        st.rerun()
+                    else:
+                        st.error(f"Failed to save: {save_err}")
 
 
 # =============================================================================
@@ -1266,9 +1278,9 @@ with tabs[7]:
     goals = db.get_goals_or_default()
     reqs = db.get_requirements_or_default()
 
-    # Safety rating with metadata
+    # Safety rating with metadata (load from database)
     assessments = db.load_assessments()[0] or []
-    rating_meta = st.session_state.get("safety_rating_meta", {})
+    rating_meta = db.load_safety_rating_meta()
     rating = {**rating_meta, "assessments": assessments}
 
     render_system_results(syst)
