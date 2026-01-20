@@ -16,6 +16,8 @@ from src.sanatize import (
     sanatize_safety_rating,
     sanatize_physical_impacts,
     sanatize_failures,
+    sanatize_safety_goals,
+    sanatize_safety_requirements,
 )
 from src.editors import edit_string_list, debug_json, edit_records_table
 from src.aisuite_client import AiSuiteClient
@@ -1078,28 +1080,53 @@ with tabs[5]:
             else:
                 st.error(f"Failed to save: {err}")
 
-    st.subheader("Safety Goals")
+    st.subheader("Intermediate Results")
+
     goals_data = db.get_goals_or_default()
-    goals_str = json.dumps(goals_data, indent=2) if goals_data else ""
+    goals_obj = sanatize_safety_goals(goals_data)
 
-    edited_goals = st.text_area(
-        "Safety Goals JSON",
-        value=goals_str,
-        height=350,
-        key="goals_editor",
-    )
+    if not goals_obj:
+        st.info("No safety goals yet. Run Step 6 to generate.")
+    else:
+        col_config = {
+            "goal_id": st.column_config.TextColumn("ID", width="small", disabled=True),
+            "goal_description": st.column_config.TextColumn("Goal Description", width="large"),
+            "hazard_description": st.column_config.TextColumn("Hazard", width="medium"),
+            "hazard_category": st.column_config.TextColumn("Category", width="small"),
+            "person_affected": st.column_config.TextColumn("Person Affected", width="small"),
+        }
 
-    if st.button("Save Goals", key="save_goals_btn"):
-        try:
-            parsed = json.loads(edited_goals) if edited_goals.strip() else {}
-            success, err, _ = db.save_goals(parsed)
-            if success:
-                st.success("Saved.")
-                st.rerun()
-            else:
-                st.error(f"Failed to save: {err}")
-        except json.JSONDecodeError as e:
-            st.error(f"Invalid JSON: {e}")
+        with st.form("safety_goals_edit_form", border=True):
+            updated = edit_records_table(
+                "Safety Goals",
+                goals_obj,
+                columns=["goal_id", "goal_description", "hazard_description", "hazard_category", "person_affected"],
+                key="safety_goals_editor",
+                column_config=col_config,
+            )
+            submitted = st.form_submit_button("Save edits")
+            if submitted:
+                # Convert back to the original format for storage
+                goals_list = []
+                for row in updated:
+                    goals_list.append({
+                        "hazard": {
+                            "description": row.get("hazard_description", ""),
+                            "hazard_category": row.get("hazard_category", ""),
+                            "person_affected": [p.strip() for p in row.get("person_affected", "").split(",") if p.strip()],
+                            "importance_score": 0.0,
+                        },
+                        "goal_description": row.get("goal_description", ""),
+                    })
+                goals_to_save = {"safety_goals": goals_list}
+                success, err, _ = db.save_goals(goals_to_save)
+                if success:
+                    st.success("Saved.")
+                    st.rerun()
+                else:
+                    st.error(f"Failed to save: {err}")
+
+        debug_json(goals_obj, label="Raw Safety Goals JSON (debug)")
 
     # Import from JSON file
     st.divider()
@@ -1214,28 +1241,56 @@ with tabs[6]:
             else:
                 st.error(f"Failed to save: {err}")
 
-    st.subheader("Safety Requirements")
+    st.subheader("Intermediate Results")
+
     reqs_data = db.get_requirements_or_default()
-    reqs_str = json.dumps(reqs_data, indent=2) if reqs_data else ""
+    reqs_obj = sanatize_safety_requirements(reqs_data)
 
-    edited_reqs = st.text_area(
-        "Safety Requirements JSON",
-        value=reqs_str,
-        height=350,
-        key="reqs_editor",
-    )
+    if not reqs_obj:
+        st.info("No safety requirements yet. Run Step 7 to generate.")
+    else:
+        col_config = {
+            "requirement_id": st.column_config.TextColumn("ID", width="small", disabled=True),
+            "description": st.column_config.TextColumn("Description", width="large"),
+            "safety_goal": st.column_config.TextColumn("Safety Goals", width="medium"),
+            "allocation": st.column_config.TextColumn("Allocation", width="medium"),
+        }
 
-    if st.button("Save Requirements", key="save_reqs_btn"):
-        try:
-            parsed = json.loads(edited_reqs) if edited_reqs.strip() else {}
-            success, err, _ = db.save_requirements(parsed)
-            if success:
-                st.success("Saved.")
-                st.rerun()
-            else:
-                st.error(f"Failed to save: {err}")
-        except json.JSONDecodeError as e:
-            st.error(f"Invalid JSON: {e}")
+        with st.form("safety_requirements_edit_form", border=True):
+            updated = edit_records_table(
+                "Safety Requirements",
+                reqs_obj,
+                columns=["requirement_id", "description", "safety_goal", "allocation"],
+                key="safety_requirements_editor",
+                column_config=col_config,
+            )
+            submitted = st.form_submit_button("Save edits")
+            if submitted:
+                # Convert back to the original format for storage
+                reqs_list = []
+                for row in updated:
+                    # Parse safety_goal back to list (separated by semicolon)
+                    sg_str = row.get("safety_goal", "")
+                    safety_goals = [g.strip() for g in sg_str.split(";") if g.strip()]
+
+                    # Parse allocation back to list (separated by comma)
+                    alloc_str = row.get("allocation", "")
+                    allocations = [a.strip() for a in alloc_str.split(",") if a.strip()]
+
+                    reqs_list.append({
+                        "description": row.get("description", ""),
+                        "safety_goal": safety_goals,
+                        "allocation": allocations,
+                    })
+                reqs_to_save = {"safety_requirements": reqs_list}
+                success, err, _ = db.save_requirements(reqs_to_save)
+                if success:
+                    st.success("Saved.")
+                    st.rerun()
+                else:
+                    st.error(f"Failed to save: {err}")
+
+        debug_json(reqs_obj, label="Raw Safety Requirements JSON (debug)")
 
     # Import from JSON file
     st.divider()
@@ -1275,8 +1330,8 @@ with tabs[7]:
     haz = sanatize_hazards(db.get_hazards_or_default())
     phys = sanatize_physical_impacts(db.get_physical_or_default())
     failures = sanatize_failures(db.get_failures_or_default())
-    goals = db.get_goals_or_default()
-    reqs = db.get_requirements_or_default()
+    goals = sanatize_safety_goals(db.get_goals_or_default())
+    reqs = sanatize_safety_requirements(db.get_requirements_or_default())
 
     # Safety rating with metadata (load from database)
     assessments = db.load_assessments()[0] or []
@@ -1303,16 +1358,18 @@ with tabs[7]:
     else:
         st.info("No failure modes available.")
 
-    # Safety Goals
+    # Safety Goals table
     st.subheader("Safety Goals")
     if goals:
-        st.json(json.dumps(goals, indent=2))
+        df_goals = pd.DataFrame(goals)
+        st.dataframe(df_goals, width="stretch", hide_index=True)
     else:
         st.info("No safety goals available.")
 
-    # Safety Requirements
+    # Safety Requirements table
     st.subheader("Safety Requirements")
     if reqs:
-        st.json(json.dumps(reqs, indent=2))
+        df_reqs = pd.DataFrame(reqs)
+        st.dataframe(df_reqs, width="stretch", hide_index=True)
     else:
         st.info("No safety requirements available.")
