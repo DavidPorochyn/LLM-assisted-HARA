@@ -1,75 +1,40 @@
 """
 UI Data Service - Bridge between Streamlit UI and SafetyDataManager.
 
-This module provides a clean interface for the UI to interact with the database,
-using the existing SafetyDataManager which requires RedisJSON.
+This module provides a clean interface for the UI to interact with the database.
+UPDATED: Uses fakeredis for in-memory storage. 
+Note: Data will vanish if the Python process stops (restarts).
 """
 
 import json
 import os
 from typing import Any, Optional
 
-import redis
+import fakeredis
 
 from src.database import SafetyDataManager
 
 
 class UIDataService:
     """
-    Service layer for UI-database interaction.
-
-    Wraps SafetyDataManager and handles:
-    - Redis connection management with automatic reconnection
-    - Data format conversion between UI formats and database models
-    - Graceful fallback when database is unavailable
+    Service layer for UI-database interaction using in-memory Redis (fakeredis).
+    
+    This class is designed to be cached by Streamlit's @st.cache_resource
+    to persist data during a session.
     """
 
-    _instance: Optional['UIDataService'] = None
-    _redis_client: Optional[redis.Redis] = None
+    _redis_client: Optional[fakeredis.FakeRedis] = None
     _manager: Optional[SafetyDataManager] = None
 
-    def __init__(self, redis_url: str = "redis://localhost:6379"):
-        self.redis_url = redis_url
-        self._connect()
-
-    @classmethod
-    def get_instance(cls, redis_url: str = "redis://localhost:6379") -> 'UIDataService':
-        """Get or create singleton instance."""
-        if cls._instance is None:
-            cls._instance = cls(redis_url)
-        return cls._instance
-
-    def _connect(self) -> bool:
-        """Establish Redis connection."""
-        try:
-            self._redis_client = redis.from_url(
-                self.redis_url,
-                decode_responses=True,
-                socket_connect_timeout=5,
-                socket_timeout=5,
-            )
-            self._redis_client.ping()
-            self._manager = SafetyDataManager(self._redis_client)
-            return True
-        except (redis.ConnectionError, redis.TimeoutError) as e:
-            print(f"[UIDataService] Redis connection failed: {e}")
-            self._redis_client = None
-            self._manager = None
-            return False
-
-    def is_connected(self) -> bool:
-        """Check if database is available."""
-        if self._redis_client is None:
-            return False
-        try:
-            self._redis_client.ping()
-            return True
-        except (redis.ConnectionError, redis.TimeoutError):
-            return False
-
-    def reconnect(self) -> bool:
-        """Attempt to reconnect to database."""
-        return self._connect()
+    def __init__(self):
+        # Create a FakeRedis client.
+        # This mimics a real Redis server but runs entirely in Python memory.
+        self._redis_client = fakeredis.FakeRedis(
+            decode_responses=True
+        )
+        
+        # Initialize the manager with the fake client
+        self._manager = SafetyDataManager(self._redis_client)
 
     # =========================================================================
     # System Operations
@@ -77,9 +42,6 @@ class UIDataService:
 
     def save_system(self, system_data: dict) -> tuple[bool, str]:
         """Save system definition to database."""
-        if not self.is_connected():
-            return False, "Database not connected"
-
         try:
             system_json = json.dumps(system_data)
             self._manager.model_save_system(system_json)
@@ -89,9 +51,6 @@ class UIDataService:
 
     def load_system(self) -> tuple[Optional[dict], str]:
         """Load system definition from database."""
-        if not self.is_connected():
-            return None, "Database not connected"
-
         try:
             system_json = self._manager.model_load_system()
             return json.loads(system_json), ""
@@ -134,9 +93,6 @@ class UIDataService:
 
     def save_hazards(self, hazards_list: list[dict]) -> tuple[bool, str, list[str]]:
         """Save hazards to database."""
-        if not self.is_connected():
-            return False, "Database not connected", []
-
         try:
             # Convert UI format to database format
             db_hazards = [self._convert_hazard_for_db(h) for h in hazards_list]
@@ -148,9 +104,6 @@ class UIDataService:
 
     def load_hazards(self) -> tuple[Optional[list[dict]], str]:
         """Load all hazards from database."""
-        if not self.is_connected():
-            return None, "Database not connected"
-
         try:
             hazards_json = self._manager.model_load_hazards()
             data = json.loads(hazards_json)
@@ -180,17 +133,9 @@ class UIDataService:
     # =========================================================================
 
     def save_assessments(self, rating_data: dict) -> tuple[bool, str, list[str]]:
-        """Save safety rating data directly to database (simplified approach).
-
-        Stores the entire rating_data as a single JSON document, preserving
-        the original structure including hazard_description.
-        """
-        if not self.is_connected():
-            return False, "Database not connected", []
-
+        """Save safety rating data directly to database (simplified approach)."""
         try:
-            # Store the complete rating data directly (no complex transformations)
-            # This preserves hazard_description and all other fields as-is
+            # Store the complete rating data directly
             self._redis_client.json().set("safety_rating_data", "$", rating_data)
             return True, "", []
         except Exception as e:
@@ -198,8 +143,6 @@ class UIDataService:
 
     def load_safety_rating_meta(self) -> dict:
         """Load safety rating metadata from database."""
-        if not self.is_connected():
-            return {}
         try:
             data = self._redis_client.json().get("safety_rating_data")
             if not data:
@@ -216,14 +159,7 @@ class UIDataService:
             return {}
 
     def load_assessments(self) -> tuple[Optional[list[dict]], str]:
-        """Load all assessments from database (simplified approach).
-
-        Loads directly from the stored JSON document, preserving
-        hazard_description exactly as it was saved.
-        """
-        if not self.is_connected():
-            return None, "Database not connected"
-
+        """Load all assessments from database (simplified approach)."""
         try:
             data = self._redis_client.json().get("safety_rating_data")
             if not data:
@@ -240,12 +176,7 @@ class UIDataService:
 
     def save_physical_impacts(self, physical_list: list[dict]) -> tuple[bool, str, list[str]]:
         """Save physical impacts directly to database (simplified approach)."""
-        if not self.is_connected():
-            return False, "Database not connected", []
-
         try:
-            # Store directly without Pydantic validation
-            # This preserves all fields as-is
             self._redis_client.json().set("physical_impacts_data", "$", {"physical_hazards": physical_list})
             return True, "", []
         except Exception as e:
@@ -253,9 +184,6 @@ class UIDataService:
 
     def load_physical_impacts(self) -> tuple[Optional[list[dict]], str]:
         """Load physical impacts directly from database."""
-        if not self.is_connected():
-            return None, "Database not connected"
-
         try:
             data = self._redis_client.json().get("physical_impacts_data")
             if not data:
@@ -270,9 +198,6 @@ class UIDataService:
 
     def save_failures(self, failures_list: list[dict]) -> tuple[bool, str, list[str]]:
         """Save failure modes directly to database (simplified approach)."""
-        if not self.is_connected():
-            return False, "Database not connected", []
-
         try:
             self._redis_client.json().set("failures_data", "$", {"failures": failures_list})
             return True, "", []
@@ -281,9 +206,6 @@ class UIDataService:
 
     def load_failures(self) -> tuple[Optional[list[dict]], str]:
         """Load failure modes directly from database."""
-        if not self.is_connected():
-            return None, "Database not connected"
-
         try:
             data = self._redis_client.json().get("failures_data")
             if not data:
@@ -299,19 +221,11 @@ class UIDataService:
     # =========================================================================
 
     def save_goals(self, goals_data: Any) -> tuple[bool, str, list[str]]:
-        """Save safety goals directly to database (simplified approach).
-
-        Stores the entire goals_data as a single JSON document, preserving
-        the original structure with nested hazards.
-        """
-        if not self.is_connected():
-            return False, "Database not connected", []
-
+        """Save safety goals directly to database (simplified approach)."""
         try:
             if isinstance(goals_data, str):
                 goals_data = json.loads(goals_data)
 
-            # Store the complete goals data directly (no complex hazard lookups)
             self._redis_client.json().set("safety_goals_data", "$", goals_data)
             return True, "", []
         except Exception as e:
@@ -319,9 +233,6 @@ class UIDataService:
 
     def load_goals(self) -> tuple[Optional[dict], str]:
         """Load safety goals directly from database."""
-        if not self.is_connected():
-            return None, "Database not connected"
-
         try:
             data = self._redis_client.json().get("safety_goals_data")
             if not data:
@@ -335,19 +246,11 @@ class UIDataService:
     # =========================================================================
 
     def save_requirements(self, requirements_data: Any) -> tuple[bool, str, list[str]]:
-        """Save safety requirements directly to database (simplified approach).
-
-        Stores the entire requirements_data as a single JSON document, preserving
-        the original structure without complex goal lookups.
-        """
-        if not self.is_connected():
-            return False, "Database not connected", []
-
+        """Save safety requirements directly to database (simplified approach)."""
         try:
             if isinstance(requirements_data, str):
                 requirements_data = json.loads(requirements_data)
 
-            # Store the complete requirements data directly
             self._redis_client.json().set("safety_requirements_data", "$", requirements_data)
             return True, "", []
         except Exception as e:
@@ -355,9 +258,6 @@ class UIDataService:
 
     def load_requirements(self) -> tuple[Optional[dict], str]:
         """Load safety requirements directly from database."""
-        if not self.is_connected():
-            return None, "Database not connected"
-
         try:
             data = self._redis_client.json().get("safety_requirements_data")
             if not data:
@@ -372,9 +272,6 @@ class UIDataService:
 
     def clear_all_data(self) -> tuple[bool, str]:
         """Clear all data from the database."""
-        if not self.is_connected():
-            return False, "Database not connected"
-
         try:
             # Delete all indexed items
             for hazard_id in self._manager.get_hazards():
@@ -404,7 +301,6 @@ class UIDataService:
             self._redis_client.delete("failures_data")
             self._redis_client.delete("safety_goals_data")
             self._redis_client.delete("safety_requirements_data")
-            # Also delete old keys for backwards compatibility
             self._redis_client.delete("safety_rating_meta")
 
             return True, ""
@@ -413,9 +309,6 @@ class UIDataService:
 
     def export_all_to_files(self, output_dir: str = "outputs") -> tuple[bool, str]:
         """Export all database data to JSON files for backup."""
-        if not self.is_connected():
-            return False, "Database not connected"
-
         try:
             os.makedirs(output_dir, exist_ok=True)
 
@@ -469,7 +362,7 @@ class UIDataService:
 
 
     # =========================================================================
-    # Convenience getters with defaults (for database-only UI)
+    # Convenience getters with defaults
     # =========================================================================
 
     def get_system_or_default(self, default: dict = None) -> dict:
@@ -503,7 +396,10 @@ class UIDataService:
         return data if data else (default or {})
 
 
-# Convenience function for getting service in Streamlit
 def get_data_service() -> UIDataService:
-    """Get the singleton UIDataService instance."""
-    return UIDataService.get_instance()
+    """
+    Factory function to create a new UIDataService.
+    Important: The caller is responsible for caching this object 
+    (e.g. using @st.cache_resource) to persist the in-memory database.
+    """
+    return UIDataService()

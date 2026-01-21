@@ -255,12 +255,6 @@ st.title("HARA")
 
 # Initialize database
 db = get_db_service()
-show_db_status(db)
-
-# Check database connection
-if not db.is_connected():
-    st.error("Database not connected. Please start Redis and click Reconnect.")
-    st.stop()
 
 # Initialize session state for UI inputs only (not data storage)
 for key in [
