@@ -626,11 +626,11 @@ with tabs[2]:
         "military": "Military/Defense (MIL-STD-882E)",
     }
 
-    st.session_state.safety_domain = st.selectbox(
+    st.selectbox(
         "Select Domain",
         options=list(domain_options.keys()),
         format_func=lambda x: domain_options[x],
-        index=list(domain_options.keys()).index(st.session_state.safety_domain),
+        key="safety_domain",
         help="Choose the industry domain for safety rating, or let the system auto-detect based on your system description.",
     )
 
