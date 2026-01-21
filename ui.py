@@ -20,10 +20,6 @@ from src.sanatize import (
     sanatize_safety_requirements,
 )
 from src.editors import edit_string_list, debug_json, edit_records_table
-from typing import Any
-from src.state import get_step, set_step
-from src.sanatize import sanatize_system, sanatize_hazards, sanatize_safety_rating, sanatize_physical_impacts, sanatize_failures
-
 from src.aisuite_client import AiSuiteClient
 from src.safety_rating import SafetyRatingDetermination, SafetyRatingFactory
 from src.system_definition import SystemDefinition
@@ -33,64 +29,14 @@ from src.actuators import FailureModeGenerator
 from src.safety_goals import SafetyGoals
 from src.safety_requirements import SafetyRequirementsGenerator
 from src.ui_data_service import get_data_service, UIDataService
-
-
-
- #Logging
-from src.logging import log_event, compute_row_changes
-
+from src.logging import log_event
 
 DEFAULT_MODEL = "openai:gpt-5-mini"
-
-def edit_string_list(label: str, values: list[str], key: str) -> list[str]:
-    df = pd.DataFrame({label: values})
-    edited = st.data_editor(
-        df,
-        num_rows="dynamic",
-        use_container_width=True,
-        hide_index=True,
-        key=key,
-    )
-
-    out: list[str] = []
-    for v in edited[label].tolist():
-        s = str(v).strip()
-        if s:
-            out.append(s)
-
-    return list(dict.fromkeys(out))  # dedup, keep order
-
-
-def debug_json(obj: Any, label: str = "Raw JSON (debug)") -> None:
-    with st.expander(label, expanded=False):
-        st.json(obj)
 
 
 # =============================================================================
 # Helper Functions
 # =============================================================================
-
-def pretty_json(text: str) -> str:
-    """Format JSON string with indentation."""
-    try:
-        obj = json.loads(text) if isinstance(text, str) else text
-        return json.dumps(obj, indent=2)
-    except Exception:
-        return str(text) if text else ""
-
-
-def as_dict(x, default=None) -> dict:
-    """Convert value to dict, parsing JSON if needed."""
-    if isinstance(x, dict):
-        return x
-    if isinstance(x, str) and x.strip():
-        try:
-            obj = json.loads(x)
-            return obj if isinstance(obj, dict) else default
-        except json.JSONDecodeError:
-            return default
-    return default or {}
-
 
 def to_json(x) -> str:
     """Convert dict/list to JSON string, pass through if already string."""
@@ -438,9 +384,6 @@ with tabs[1]:
 
     if st.button("Run Step 2 (Generate Hazards)"):
         system_data = sanatize_system(db.get_system_or_default())
-        system_obj = get_step("system_json", default={}, sanitize=sanatize_system)
-        persons_obj = get_step("persons_json", default={}, sanitize=lambda x: x if isinstance(x, dict) else {})
-        hazards_obj = get_step("hazards_json", default=[], sanitize=sanatize_hazards)
 
         if not system_data or not system_data.get("name"):
             st.warning("Please complete Step 1 first.")
@@ -458,8 +401,8 @@ with tabs[1]:
                 step="hazards",
                 tool_version=TOOL_VERSION,
                 payload={
-                    "system": system_obj,
-                    "persons": persons_obj,
+                    "system": system_data,
+                    "persons": persons_data,
                     "hazards_out": hazards,
                     "source": "generate",
                 },
@@ -505,8 +448,8 @@ with tabs[1]:
                 step="hazards",
                 tool_version=TOOL_VERSION,
                 payload={
-                    "system": system_obj,
-                    "persons": persons_obj,
+                    "system": system_data,
+                    "persons": persons_data,
                     "hazards_before": prev,
                     "user_feedback": fb,
                     "hazards_after": hazards,
@@ -550,19 +493,6 @@ with tabs[1]:
                 "person_affected": r.get("person_affected", ""),
             })
         view_before = view
-        changes = compute_row_changes(view_before, updated, id_field="hazard_id")
-        if changes:
-            log_event(
-                event_type="edit_table",
-                project_id=project_id,
-                session_id=st.session_state.session_id,
-                step="hazards",
-                tool_version=TOOL_VERSION,
-                payload={
-                    "changes": changes,
-                    "hazards_after": get_step("hazards_json", default=[], sanitize=sanatize_hazards),
-                },
-            )
         submitted = st.form_submit_button("Save edits")
         if submitted:
             hazards = sanatize_hazards(updated)

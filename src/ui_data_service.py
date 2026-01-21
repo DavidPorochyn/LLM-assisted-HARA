@@ -82,15 +82,6 @@ class UIDataService:
             "importance_score": hazard.get("importance_score", 0.5),
         }
 
-    @staticmethod
-    def _ensure_list(value: Any) -> list:
-        """Ensure value is a list, converting from string if needed."""
-        if isinstance(value, list):
-            return value
-        if isinstance(value, str) and value.strip():
-            return [v.strip() for v in value.split(",") if v.strip()]
-        return []
-
     def save_hazards(self, hazards_list: list[dict]) -> tuple[bool, str, list[str]]:
         """Save hazards to database."""
         try:
