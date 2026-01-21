@@ -28,7 +28,7 @@ from src.physical import PhysicalImpactIdentifier
 from src.actuators import FailureModeGenerator
 from src.safety_goals import SafetyGoals
 from src.safety_requirements import SafetyRequirementsGenerator
-from src.ui_data_service import get_data_service, UIDataService
+from src.ui_database import DatabaseService, get_db_service
 from src.logging import log_event
 
 DEFAULT_MODEL = "openai:gpt-5-mini"
@@ -64,26 +64,16 @@ def import_json_file(uploaded_file) -> tuple[Any, str]:
 # =============================================================================
 
 @st.cache_resource
-def get_db_service() -> UIDataService:
+def get_cached_db_service() -> DatabaseService:
     """Get cached database service instance."""
-    return get_data_service()
+    return get_db_service()
 
 
-def show_db_status(db: UIDataService):
-    """Display database connection status in sidebar."""
+def show_db_status(db: DatabaseService):
+    """Display database actions in sidebar."""
     with st.sidebar:
         st.subheader("Database")
-
-        if db.is_connected():
-            st.success("Connected", icon="✅")
-        else:
-            st.error("Disconnected", icon="❌")
-            if st.button("Reconnect"):
-                if db.reconnect():
-                    st.success("Reconnected!")
-                    st.rerun()
-                else:
-                    st.error("Failed to reconnect")
+        st.success("In-memory (fakeredis)", icon="✅")
 
         st.divider()
 
@@ -200,7 +190,7 @@ st.set_page_config(page_title="HARA", layout="wide")
 st.title("HARA")
 
 # Initialize database
-db = get_db_service()
+db = get_cached_db_service()
 
 # Initialize session state for UI inputs only (not data storage)
 for key in [
@@ -271,8 +261,8 @@ with tabs[0]:
             else:
                 sys_dict = raw
 
-            system = sanatize_system(sys_dict)
-            success, err = db.save_system(system)
+            # Save raw JSON directly to database (no sanitization)
+            success, err = db.save_system_raw(sys_dict)
             if success:
                 st.success("System and persons extracted and saved!")
                 st.rerun()
@@ -311,8 +301,8 @@ with tabs[0]:
                 improved_dict = improved_raw
 
             if improved_dict:
-                system = sanatize_system(improved_dict)
-                success, err = db.save_system(system)
+                # Save raw JSON directly to database (no sanitization)
+                success, err = db.save_system_raw(improved_dict)
                 if success:
                     st.success("System improved and saved!")
                     st.rerun()
@@ -361,8 +351,8 @@ with tabs[0]:
                 if err:
                     st.error(err)
                 elif data:
-                    system = sanatize_system(data)
-                    success, save_err = db.save_system(system)
+                    # Save raw JSON directly (no sanitization)
+                    success, save_err = db.save_system_raw(data)
                     if success:
                         st.success("System imported successfully!")
                         st.rerun()
@@ -393,7 +383,15 @@ with tabs[1]:
                 hz = Hazards(to_json(system_data), to_json(persons_data))
                 out = hz.generate()
 
-            hazards = sanatize_hazards(out)
+            # Parse output to get raw data for logging and saving
+            if isinstance(out, str):
+                try:
+                    hazards_raw = json.loads(out)
+                except json.JSONDecodeError:
+                    hazards_raw = {"hazard_list": []}
+            else:
+                hazards_raw = out
+
             log_event(
                 event_type="run_step",
                 project_id=project_id,
@@ -403,11 +401,12 @@ with tabs[1]:
                 payload={
                     "system": system_data,
                     "persons": persons_data,
-                    "hazards_out": hazards,
+                    "hazards_out": hazards_raw,
                     "source": "generate",
                 },
             )
-            success, err, _ = db.save_hazards(hazards)
+            # Save raw JSON directly to database (no sanitization)
+            success, err, _ = db.save_hazards_raw(hazards_raw)
             if success:
                 st.success("Hazards generated and saved!")
                 st.rerun()
@@ -424,23 +423,30 @@ with tabs[1]:
     )
 
     if st.button("Improve Hazards"):
-        prev = sanatize_hazards(db.get_hazards_or_default())
+        prev_raw = db.get_hazards_raw()
         fb = (st.session_state.get("hazards_feedback") or "").strip()
-        if not prev:
+        if not prev_raw.get("hazard_list"):
             st.warning("Generate hazards first before improving.")
         elif not fb:
             st.warning("Enter feedback or leave section unused to skip.")
         else:
-            system_data = sanatize_system(db.get_system_or_default())
+            system_data = db.get_system_or_default()
             persons_data = {"persons_at_risk": system_data.get("people", [])}
 
             with st.spinner("Improving hazards..."):
                 hz = Hazards(to_json(system_data), to_json(persons_data))
-                hz.output = json.dumps({"hazard_list": prev})
+                hz.output = json.dumps(prev_raw)
                 improved = hz.improve(user_feedback=fb)
 
-            hazards = sanatize_hazards(improved)
-            success, err, _ = db.save_hazards(hazards)
+            # Parse output to get raw data
+            if isinstance(improved, str):
+                try:
+                    hazards_raw = json.loads(improved)
+                except json.JSONDecodeError:
+                    hazards_raw = {"hazard_list": []}
+            else:
+                hazards_raw = improved
+
             log_event(
                 event_type="improve",
                 project_id=project_id,
@@ -450,12 +456,14 @@ with tabs[1]:
                 payload={
                     "system": system_data,
                     "persons": persons_data,
-                    "hazards_before": prev,
+                    "hazards_before": prev_raw,
                     "user_feedback": fb,
-                    "hazards_after": hazards,
+                    "hazards_after": hazards_raw,
                     "source": "improve",
                 },
             )
+            # Save raw JSON directly to database (no sanitization)
+            success, err, _ = db.save_hazards_raw(hazards_raw)
             if success:
                 st.success("Hazards improved and saved!")
                 st.rerun()
@@ -523,10 +531,14 @@ with tabs[1]:
                 if err:
                     st.error(err)
                 elif data:
-                    hazards = sanatize_hazards(data)
-                    success, save_err, _ = db.save_hazards(hazards)
+                    # Save raw JSON directly (no sanitization)
+                    # Data should be in format: {"hazard_list": [...]} or just a list
+                    if isinstance(data, list):
+                        data = {"hazard_list": data}
+                    success, save_err, _ = db.save_hazards_raw(data)
                     if success:
-                        st.success(f"Imported {len(hazards)} hazards!")
+                        hazard_count = len(data.get("hazard_list", []))
+                        st.success(f"Imported {hazard_count} hazards!")
                         st.rerun()
                     else:
                         st.error(f"Failed to save: {save_err}")
@@ -558,20 +570,20 @@ with tabs[2]:
         help="Choose the industry domain for safety rating, or let the system auto-detect based on your system description.",
     )
 
-    system_obj = sanatize_system(db.get_system_or_default())
-    hazards_obj = sanatize_hazards(db.get_hazards_or_default())
+    system_obj = db.get_system_or_default()
+    hazards_raw = db.get_hazards_raw()
 
     if st.button("Run Step 3 (Generate Safety Rating)"):
         if not system_obj or not system_obj.get("name"):
             st.warning("Please complete Step 1 (System) first.")
-        elif not hazards_obj:
+        elif not hazards_raw.get("hazard_list"):
             st.warning("Please complete Step 2 (Hazards) first.")
         else:
             domain = None if st.session_state.safety_domain == "auto" else st.session_state.safety_domain
             with st.spinner("Determining safety ratings..."):
                 sr = SafetyRatingDetermination(
                     system_description=to_json(system_obj),
-                    hazards=to_json({"hazard_list": hazards_obj}),
+                    hazards=to_json(hazards_raw),
                     model=DEFAULT_MODEL,
                     domain=domain,
                 )
@@ -584,8 +596,16 @@ with tabs[2]:
                         f"Reasoning: {domain_info['reasoning']}"
                     )
 
-            rating_data = sanatize_safety_rating(out)
-            success, err, _ = db.save_assessments(rating_data)
+            # Parse and save raw output directly (no sanitization)
+            if isinstance(out, str):
+                try:
+                    rating_data = json.loads(out)
+                except json.JSONDecodeError:
+                    rating_data = {}
+            else:
+                rating_data = out
+
+            success, err, _ = db.save_assessments_raw(rating_data)
             if success:
                 st.success(f"Safety ratings generated using {domain_info['standard_name']}!")
                 st.rerun()
@@ -673,10 +693,11 @@ with tabs[2]:
                 if err:
                     st.error(err)
                 elif data:
-                    rating_data = sanatize_safety_rating(data)
-                    success, save_err, _ = db.save_assessments(rating_data)
+                    # Save raw JSON directly (no sanitization)
+                    success, save_err, _ = db.save_assessments_raw(data)
                     if success:
-                        st.success(f"Imported {len(rating_data.get('assessments', []))} safety ratings!")
+                        assessments = data.get("assessments", data.get("sil_assessment", data.get("asil_assessment", [])))
+                        st.success(f"Imported {len(assessments)} safety ratings!")
                         st.rerun()
                     else:
                         st.error(f"Failed to save: {save_err}")
@@ -690,13 +711,13 @@ with tabs[3]:
     st.header("Step 4: Physical Impacts")
     st.write("Maps each hazard to the physical value causing the harm.")
 
-    system_obj = sanatize_system(db.get_system_or_default())
-    hazards_obj = sanatize_hazards(db.get_hazards_or_default())
+    system_obj = db.get_system_or_default()
+    hazards_raw = db.get_hazards_raw()
 
     if st.button("Run Step 4 (Generate Physical Impacts)"):
         if not system_obj or not system_obj.get("name"):
             st.warning("Please complete Step 1 (System) first.")
-        elif not hazards_obj:
+        elif not hazards_raw.get("hazard_list"):
             st.warning("Please complete Step 2 (Hazards) first.")
         else:
             persons_obj = {"persons_at_risk": system_obj.get("people", [])}
@@ -704,12 +725,20 @@ with tabs[3]:
                 pm = PhysicalImpactIdentifier(
                     system_description=to_json(system_obj),
                     persons=to_json(persons_obj),
-                    hazards=to_json({"hazard_list": hazards_obj}),
+                    hazards=to_json(hazards_raw),
                 )
                 out = pm.generate()
 
-            phys = sanatize_physical_impacts(out)
-            success, err, _ = db.save_physical_impacts(phys)
+            # Parse and save raw output directly (no sanitization)
+            if isinstance(out, str):
+                try:
+                    phys_raw = json.loads(out)
+                except json.JSONDecodeError:
+                    phys_raw = {"physical_hazards": []}
+            else:
+                phys_raw = out
+
+            success, err, _ = db.save_physical_impacts_raw(phys_raw)
             if success:
                 st.success("Physical impacts generated and saved!")
                 st.rerun()
@@ -726,29 +755,37 @@ with tabs[3]:
     )
 
     if st.button("Improve Physical Impacts"):
-        prev = sanatize_physical_impacts(db.get_physical_or_default())
+        prev_raw = db.get_physical_raw()
         fb = (st.session_state.get("physical_feedback") or "").strip()
 
-        if not prev:
+        if not prev_raw.get("physical_hazards"):
             st.warning("Generate physical impacts first before improving.")
         elif not fb:
             st.warning("Enter feedback or leave section unused to skip.")
         else:
-            system_obj = sanatize_system(db.get_system_or_default())
-            hazards_obj = sanatize_hazards(db.get_hazards_or_default())
+            system_obj = db.get_system_or_default()
+            hazards_raw = db.get_hazards_raw()
             persons_obj = {"persons_at_risk": system_obj.get("people", [])}
 
             with st.spinner("Improving physical impacts..."):
                 pm = PhysicalImpactIdentifier(
                     system_description=to_json(system_obj),
                     persons=to_json(persons_obj),
-                    hazards=to_json({"hazard_list": hazards_obj}),
+                    hazards=to_json(hazards_raw),
                 )
-                pm.output = json.dumps({"physical_hazards": prev}, indent=2)
+                pm.output = json.dumps(prev_raw, indent=2)
                 improved = pm.improve(user_feedback=fb)
 
-            phys = sanatize_physical_impacts(improved)
-            success, err, _ = db.save_physical_impacts(phys)
+            # Parse and save raw output directly (no sanitization)
+            if isinstance(improved, str):
+                try:
+                    phys_raw = json.loads(improved)
+                except json.JSONDecodeError:
+                    phys_raw = {"physical_hazards": []}
+            else:
+                phys_raw = improved
+
+            success, err, _ = db.save_physical_impacts_raw(phys_raw)
             if success:
                 st.success("Physical impacts improved and saved!")
                 st.rerun()
@@ -840,10 +877,14 @@ with tabs[3]:
                 if err:
                     st.error(err)
                 elif data:
-                    phys = sanatize_physical_impacts(data)
-                    success, save_err, _ = db.save_physical_impacts(phys)
+                    # Save raw JSON directly (no sanitization)
+                    # Data should be in format: {"physical_hazards": [...]} or just a list
+                    if isinstance(data, list):
+                        data = {"physical_hazards": data}
+                    success, save_err, _ = db.save_physical_impacts_raw(data)
                     if success:
-                        st.success(f"Imported {len(phys)} physical impacts!")
+                        phys_count = len(data.get("physical_hazards", []))
+                        st.success(f"Imported {phys_count} physical impacts!")
                         st.rerun()
                     else:
                         st.error(f"Failed to save: {save_err}")
@@ -857,16 +898,16 @@ with tabs[4]:
     st.header("Step 5: Actuator Failure Modes")
     st.write("Uses System, Persons, Hazards and Physical Impacts.")
 
-    system_obj = sanatize_system(db.get_system_or_default())
-    hazards_obj = sanatize_hazards(db.get_hazards_or_default())
-    physical_obj = sanatize_physical_impacts(db.get_physical_or_default())
+    system_obj = db.get_system_or_default()
+    hazards_raw = db.get_hazards_raw()
+    physical_raw = db.get_physical_raw()
 
     if st.button("Run Step 5 (Generate Failure Modes)"):
         if not system_obj or not system_obj.get("name"):
             st.warning("Please complete Step 1 (System) first.")
-        elif not hazards_obj:
+        elif not hazards_raw.get("hazard_list"):
             st.warning("Please complete Step 2 (Hazards) first.")
-        elif not physical_obj:
+        elif not physical_raw.get("physical_hazards"):
             st.warning("Please complete Step 4 (Physical Impacts) first.")
         else:
             persons_obj = {"persons_at_risk": system_obj.get("people", [])}
@@ -875,13 +916,21 @@ with tabs[4]:
                     model=DEFAULT_MODEL,
                     system_description=to_json(system_obj),
                     persons=to_json(persons_obj),
-                    hazards=to_json({"hazard_list": hazards_obj}),
-                    physical_hazards=to_json({"physical_hazards": physical_obj}),
+                    hazards=to_json(hazards_raw),
+                    physical_hazards=to_json(physical_raw),
                 )
                 out = fm.generate(5)
 
-            failures = sanatize_failures(out)
-            success, err, _ = db.save_failures(failures)
+            # Parse and save raw output directly (no sanitization)
+            if isinstance(out, str):
+                try:
+                    failures_raw = json.loads(out)
+                except json.JSONDecodeError:
+                    failures_raw = {"failures": []}
+            else:
+                failures_raw = out
+
+            success, err, _ = db.save_failures_raw(failures_raw)
             if success:
                 st.success("Failure modes generated and saved!")
                 st.rerun()
@@ -898,17 +947,17 @@ with tabs[4]:
     )
 
     if st.button("Improve Failure Modes"):
-        prev = sanatize_failures(db.get_failures_or_default())
+        prev_raw = db.get_failures_raw()
         fb = (st.session_state.get("failures_feedback") or "").strip()
 
-        if not prev:
+        if not prev_raw.get("failures"):
             st.warning("Generate failure modes first before improving.")
         elif not fb:
             st.warning("Enter feedback or leave section unused to skip.")
         else:
-            system_obj = sanatize_system(db.get_system_or_default())
-            hazards_obj = sanatize_hazards(db.get_hazards_or_default())
-            physical_obj = sanatize_physical_impacts(db.get_physical_or_default())
+            system_obj = db.get_system_or_default()
+            hazards_raw = db.get_hazards_raw()
+            physical_raw = db.get_physical_raw()
             persons_obj = {"persons_at_risk": system_obj.get("people", [])}
 
             with st.spinner("Improving failure modes..."):
@@ -916,14 +965,22 @@ with tabs[4]:
                     model=DEFAULT_MODEL,
                     system_description=to_json(system_obj),
                     persons=to_json(persons_obj),
-                    hazards=to_json({"hazard_list": hazards_obj}),
-                    physical_hazards=to_json({"physical_hazards": physical_obj}),
+                    hazards=to_json(hazards_raw),
+                    physical_hazards=to_json(physical_raw),
                 )
-                fm.output = json.dumps({"failure": prev}, indent=2)
+                fm.output = json.dumps(prev_raw, indent=2)
                 improved = fm.improve(user_feedback=fb)
 
-            failures = sanatize_failures(improved)
-            success, err, _ = db.save_failures(failures)
+            # Parse and save raw output directly (no sanitization)
+            if isinstance(improved, str):
+                try:
+                    failures_raw = json.loads(improved)
+                except json.JSONDecodeError:
+                    failures_raw = {"failures": []}
+            else:
+                failures_raw = improved
+
+            success, err, _ = db.save_failures_raw(failures_raw)
             if success:
                 st.success("Failure modes improved and saved!")
                 st.rerun()
@@ -1005,10 +1062,14 @@ with tabs[4]:
                 if err:
                     st.error(err)
                 elif data:
-                    failures = sanatize_failures(data)
-                    success, save_err, _ = db.save_failures(failures)
+                    # Save raw JSON directly (no sanitization)
+                    # Data should be in format: {"failures": [...]} or just a list
+                    if isinstance(data, list):
+                        data = {"failures": data}
+                    success, save_err, _ = db.save_failures_raw(data)
                     if success:
-                        st.success(f"Imported {len(failures)} failure modes!")
+                        failures_count = len(data.get("failures", []))
+                        st.success(f"Imported {failures_count} failure modes!")
                         st.rerun()
                     else:
                         st.error(f"Failed to save: {save_err}")
@@ -1023,20 +1084,20 @@ with tabs[5]:
     st.write("Determines safety goals using hazards.")
 
     if st.button("Run Step 6 (Generate Safety Goals)"):
-        hazards_data = sanatize_hazards(db.get_hazards_or_default())
-        system_data = sanatize_system(db.get_system_or_default())
+        hazards_raw = db.get_hazards_raw()
+        system_data = db.get_system_or_default()
 
-        if not hazards_data:
+        if not hazards_raw.get("hazard_list"):
             st.warning("Please complete previous steps first.")
         else:
             with st.spinner("Generating safety goals..."):
                 fm = SafetyGoals(
                     system_description=to_json(system_data),
-                    hazards_json=to_json({"hazard_list": hazards_data}),
+                    hazards_json=to_json(hazards_raw),
                 )
                 out = fm.generate()
 
-            # Parse the output
+            # Parse the output and save directly (no sanitization)
             if isinstance(out, str):
                 try:
                     goals_data = json.loads(out)
@@ -1070,13 +1131,13 @@ with tabs[5]:
         elif not fb:
             st.warning("Enter feedback or leave section unused to skip.")
         else:
-            system_data = sanatize_system(db.get_system_or_default())
-            hazards_data = sanatize_hazards(db.get_hazards_or_default())
+            system_data = db.get_system_or_default()
+            hazards_raw = db.get_hazards_raw()
 
             with st.spinner("Improving safety goals..."):
                 fm = SafetyGoals(
                     system_description=to_json(system_data),
-                    hazards_json=to_json({"hazard_list": hazards_data}),
+                    hazards_json=to_json(hazards_raw),
                 )
                 fm.output = prev
                 improved = fm.improve(user_feedback=fb)
@@ -1179,11 +1240,11 @@ with tabs[6]:
     st.write("Uses System, actuator failure modes and safety goals.")
 
     if st.button("Run Step 7 (Generate safety requirements)"):
-        system_data = sanatize_system(db.get_system_or_default())
+        system_data = db.get_system_or_default()
         goals_data = db.get_goals_or_default()
-        failures_data = sanatize_failures(db.get_failures_or_default())
+        failures_raw = db.get_failures_raw()
 
-        if not failures_data:
+        if not failures_raw.get("failures"):
             st.warning("Please complete previous steps first.")
         else:
             with st.spinner("Generating safety requirements..."):
@@ -1191,10 +1252,11 @@ with tabs[6]:
                     model=DEFAULT_MODEL,
                     system_description=to_json(system_data),
                     safety_goals=to_json(goals_data),
-                    actuator_failures=to_json({"failures": failures_data}),
+                    actuator_failures=to_json(failures_raw),
                 )
                 out = fm.generate()
 
+            # Parse and save directly (no sanitization)
             if isinstance(out, str):
                 try:
                     reqs_data = json.loads(out)
@@ -1228,16 +1290,16 @@ with tabs[6]:
         elif not fb:
             st.warning("Enter feedback or leave section unused to skip.")
         else:
-            system_data = sanatize_system(db.get_system_or_default())
+            system_data = db.get_system_or_default()
             goals_data = db.get_goals_or_default()
-            failures_data = sanatize_failures(db.get_failures_or_default())
+            failures_raw = db.get_failures_raw()
 
             with st.spinner("Improving safety requirements..."):
                 fm = SafetyRequirementsGenerator(
                     model=DEFAULT_MODEL,
                     system_description=to_json(system_data),
                     safety_goals=to_json(goals_data),
-                    actuator_failures=to_json({"failures": failures_data}),
+                    actuator_failures=to_json(failures_raw),
                 )
                 fm.output = prev
                 improved = fm.improve(user_feedback=fb)
