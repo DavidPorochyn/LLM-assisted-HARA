@@ -1,8 +1,29 @@
 import redis
 import uuid
 import json
+import os
+import logging
+from typing import Any, Optional
 from pydantic import ValidationError
 from src.config.JSON_schemas import SystemDescription, SingleHazard, HazardListOutput, AsilAssessmentItem, AsilDeterminationOutput, SilAssessmentItem, SilDeterminationOutput, DalAssessmentItem, DalDeterminationOutput, PlAssessmentItem, PlDeterminationOutput, MedicalAssessmentItem, MedicalDeterminationOutput, MilAssessmentItem, MilDeterminationOutput, PhysicalHazardItem, PhysicalHazardsOutput, FailureItem, FailureListOutput, SingleSafetyGoal, SafetyGoalsListOutput, SingleSafetyRequirement, SafetyRequirementsOutput
+
+# Configure logging for database operations
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.DEBUG)
+
+# Add file handler if not already configured
+if not logger.handlers:
+    os.makedirs("logs", exist_ok=True)
+    file_handler = logging.FileHandler("logs/database.log")
+    file_handler.setLevel(logging.DEBUG)
+    formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+    file_handler.setFormatter(formatter)
+    logger.addHandler(file_handler)
+    # Also add console handler for immediate feedback
+    console_handler = logging.StreamHandler()
+    console_handler.setLevel(logging.INFO)
+    console_handler.setFormatter(formatter)
+    logger.addHandler(console_handler)
 
 class SafetyDataManager:
     def __init__(self, redis_client):
@@ -48,7 +69,7 @@ class SafetyDataManager:
         data = match_model(assessment_json)
         hazard_id = self._get_deterministic_id(data.hazard_description)
         data = data.model_dump(mode="json")
-        # Keep hazard_description for display purposes (don't delete it)
+        del data["hazard_description"]
         data["hazard_id"] = hazard_id
         self.r.json().set(f"assessment:{hazard_id}", "$", data)
         self.r.sadd("index:assessments", hazard_id)
@@ -66,17 +87,17 @@ class SafetyDataManager:
     
     def model_save_failure(self, failure_json: str):
         data_obj = FailureItem.model_validate_json(failure_json)
-        
+
         hazard_ref_id = self._get_deterministic_id(data_obj.hazard.description)
-        
+
         unique_string = f"{data_obj.actuator}:{data_obj.failure_mode}:{hazard_ref_id}"
         f_id = self._get_deterministic_id(unique_string)
-        
+
         data_dict = data_obj.model_dump(mode="json")
         del data_dict["hazard"]
         data_dict["hazard_id"] = hazard_ref_id
         data_dict["id"] = f_id
-        
+
         self.r.json().set(f"failure:{f_id}", "$", data_dict)
         self.r.sadd("index:failures", f_id)
         return f_id
@@ -191,10 +212,10 @@ class SafetyDataManager:
     
     def model_load_assessment(self, hazard_uuid):
         assessment = self.get_assessment(hazard_uuid)
-        # hazard_description is now stored directly in the assessment
-        # Remove hazard_id from output (it's internal)
-        if "hazard_id" in assessment:
-            del assessment["hazard_id"]
+        hazard = json.loads(self.model_load_hazard(hazard_uuid))
+
+        del assessment["hazard_id"]
+        assessment["hazard_description"] = hazard["description"]
         return json.dumps(assessment)
     
     def model_load_physical(self, hazard_uuid):
@@ -278,47 +299,518 @@ class SafetyDataManager:
             physicals["physical_hazards"].append(json.loads(self.model_load_physical(p_id)))
         return json.dumps(physicals)
 
-    def view_save_system(self, system_json: str):
-        pass
+    # =========================================================================
+    # View Functions - For UI format conversion
+    # =========================================================================
 
-    def view_save_hazard(self, hazard_json: str):
-        pass
+    def view_save_system(self, system_data: Any) -> tuple[bool, str]:
+        """Save system definition (accepts dict or JSON string)."""
+        try:
+            if isinstance(system_data, str):
+                system_json = system_data
+            else:
+                system_json = json.dumps(system_data)
+            self.model_save_system(system_json)
+            return True, ""
+        except Exception as e:
+            return False, f"Save failed: {e}"
 
-    def view_save_assessment(self, assessment_json: str):
-        pass
+    def view_load_system(self) -> tuple[Optional[dict], str]:
+        """Load system definition as dict."""
+        try:
+            system_json = self.model_load_system()
+            return json.loads(system_json), ""
+        except KeyError:
+            return None, "No system found in database"
+        except Exception as e:
+            return None, f"Load failed: {e}"
 
-    def view_save_physical(self, physical_json: str):
-        pass
+    def view_get_system_or_default(self, default: dict = None) -> dict:
+        """Get system from database, returning default if not found."""
+        data, _ = self.view_load_system()
+        return data if data else (default or {})
 
-    def view_save_failure(self, failure_json: str):
-        pass
+    def view_save_hazards(self, hazards_list: list[dict]) -> tuple[bool, str, list[str]]:
+        """Save hazards (converts UI format with comma-separated person_affected to list)."""
+        try:
+            db_hazards = []
+            for h in hazards_list:
+                person_affected = h.get("person_affected", "")
+                if isinstance(person_affected, str):
+                    if person_affected.strip():
+                        person_affected = [p.strip() for p in person_affected.split(",") if p.strip()]
+                    else:
+                        person_affected = ["Unknown"]
+                elif not person_affected:
+                    person_affected = ["Unknown"]
 
-    def view_save_goal(self, goal_json: str):
-        pass
+                db_hazards.append({
+                    "description": h.get("description", ""),
+                    "hazard_category": h.get("hazard_category", ""),
+                    "person_affected": person_affected,
+                    "importance_score": h.get("importance_score", 0.5),
+                })
+            hazards_json = json.dumps({"hazard_list": db_hazards})
+            ids = self.model_save_hazards(hazards_json)
+            return True, "", ids
+        except Exception as e:
+            return False, f"Save failed: {e}", []
 
-    def view_save_requirement(self, req_json: str):
-        pass
+    def view_save_hazards_raw(self, hazards_data: Any) -> tuple[bool, str, list[str]]:
+        """Save hazards directly (no conversion, expects DB format)."""
+        try:
+            if isinstance(hazards_data, str):
+                hazards_json = hazards_data
+            else:
+                hazards_json = json.dumps(hazards_data)
+            ids = self.model_save_hazards(hazards_json)
+            return True, "", ids
+        except Exception as e:
+            return False, f"Save failed: {e}", []
 
-    def view_load_system(self):
-        pass
+    def view_load_hazards(self) -> tuple[Optional[list[dict]], str]:
+        """Load hazards in UI format (person_affected as comma-separated string)."""
+        try:
+            hazards_json = self.model_load_hazards()
+            data = json.loads(hazards_json)
+            hazards = data.get("hazard_list", [])
 
-    def view_load_hazard(self, hazard_uuid):
-        pass
+            ui_hazards = []
+            for h in hazards:
+                person_affected = h.get("person_affected", [])
+                if isinstance(person_affected, list):
+                    person_affected = ", ".join(person_affected)
 
-    def view_load_assessment(self, hazard_uuid):
-        pass
+                # Get the hazard_id from the stored data
+                hazard_id = self._get_deterministic_id(h.get("description", ""))
 
-    def view_load_physical(self, hazard_uuid):
-        pass
+                ui_hazards.append({
+                    "hazard_id": hazard_id,
+                    "description": h.get("description", ""),
+                    "hazard_category": h.get("hazard_category", ""),
+                    "person_affected": person_affected,
+                })
 
-    def view_load_failure(self, failure_uuid):
-        pass
+            return ui_hazards, ""
+        except Exception as e:
+            return None, f"Load failed: {e}"
 
-    def view_load_goal(self, hazard_uuid):
-        pass
+    def view_get_hazards_or_default(self, default: list = None) -> list:
+        """Get hazards in UI format, returning default if not found."""
+        data, _ = self.view_load_hazards()
+        return data if data else (default or [])
 
-    def view_load_requirement(self, requirement_uuid):
-        pass
+    def view_get_hazards_raw(self) -> dict:
+        """Get hazards in DB format (no conversion)."""
+        try:
+            hazards_json = self.model_load_hazards()
+            return json.loads(hazards_json)
+        except Exception:
+            return {"hazard_list": []}
+
+    def view_save_assessments_raw(self, rating_data: Any) -> tuple[bool, str, list[str]]:
+        """Save safety rating data directly."""
+        logger.debug(f"view_save_assessments_raw called with type: {type(rating_data)}")
+        try:
+            if isinstance(rating_data, str):
+                rating_data = json.loads(rating_data)
+            logger.debug(f"Saving rating_data with keys: {rating_data.keys() if isinstance(rating_data, dict) else 'N/A'}")
+
+            # Normalize: if domain-specific key exists (e.g., asil_assessment), copy to 'assessments'
+            if isinstance(rating_data, dict):
+                assessment_key = rating_data.get("assessment_key", "")
+                if assessment_key and assessment_key in rating_data:
+                    # Copy domain-specific assessments to normalized 'assessments' key
+                    rating_data["assessments"] = rating_data[assessment_key]
+                    logger.debug(f"Normalized {assessment_key} to 'assessments'")
+
+            assessments_count = len(rating_data.get('assessments', [])) if isinstance(rating_data, dict) else 'N/A'
+            logger.debug(f"Assessments count: {assessments_count}")
+            self.r.json().set("safety_rating_data", "$", rating_data)
+            logger.info("Safety rating data saved successfully")
+            return True, "", []
+        except Exception as e:
+            logger.error(f"view_save_assessments_raw failed: {e}", exc_info=True)
+            return False, f"Save failed: {e}", []
+
+    def view_save_assessments(self, rating_data: dict) -> tuple[bool, str, list[str]]:
+        """Save safety rating data."""
+        logger.debug(f"view_save_assessments called")
+        return self.view_save_assessments_raw(rating_data)
+
+    def view_load_safety_rating_meta(self) -> dict:
+        """Load safety rating metadata."""
+        logger.debug("view_load_safety_rating_meta called")
+        try:
+            data = self.r.json().get("safety_rating_data")
+            logger.debug(f"Raw safety_rating_data: {data is not None}")
+            if not data:
+                logger.debug("No safety_rating_data found, returning empty dict")
+                return {}
+            result = {
+                "standard": data.get("standard", ""),
+                "standard_code": data.get("standard_code", ""),
+                "domain": data.get("domain", ""),
+                "assessment_key": data.get("assessment_key", ""),
+                "rating_field": data.get("rating_field", ""),
+            }
+            logger.debug(f"Returning meta: {result}")
+            return result
+        except Exception as e:
+            logger.error(f"view_load_safety_rating_meta failed: {e}", exc_info=True)
+            return {}
+
+    def view_load_assessments(self) -> tuple[Optional[list[dict]], str]:
+        """Load all assessments."""
+        logger.debug("view_load_assessments called")
+        try:
+            data = self.r.json().get("safety_rating_data")
+            logger.debug(f"Raw safety_rating_data exists: {data is not None}")
+            if not data:
+                logger.debug("No data found, returning empty list")
+                return [], ""
+
+            # Check for assessments in multiple possible keys:
+            # 1. "assessments" (normalized format)
+            # 2. domain-specific key from "assessment_key" (e.g., "asil_assessment", "sil_assessment")
+            assessments = data.get("assessments", [])
+            if not assessments:
+                # Try domain-specific key
+                assessment_key = data.get("assessment_key", "")
+                if assessment_key:
+                    assessments = data.get(assessment_key, [])
+                    logger.debug(f"Found assessments under key '{assessment_key}'")
+
+            logger.debug(f"Returning {len(assessments)} assessments")
+            return assessments, ""
+        except Exception as e:
+            logger.error(f"view_load_assessments failed: {e}", exc_info=True)
+            return None, f"Load failed: {e}"
+
+    def view_save_physical_impacts_raw(self, physical_data: Any) -> tuple[bool, str, list[str]]:
+        """Save physical impacts directly (no conversion)."""
+        logger.debug(f"view_save_physical_impacts_raw called with type: {type(physical_data)}")
+        try:
+            if isinstance(physical_data, str):
+                physical_json = physical_data
+            else:
+                physical_json = json.dumps(physical_data)
+            logger.debug(f"Saving physical_json: {physical_json[:200] if len(physical_json) > 200 else physical_json}...")
+            ids = self.model_save_physicals(physical_json)
+            logger.info(f"Physical impacts saved successfully, ids: {ids}")
+            return True, "", ids
+        except Exception as e:
+            logger.error(f"view_save_physical_impacts_raw failed: {e}", exc_info=True)
+            return False, f"Save failed: {e}", []
+
+    def view_save_physical_impacts(self, physical_list: list[dict]) -> tuple[bool, str, list[str]]:
+        """Save physical impacts (converts UI format to DB format)."""
+        logger.debug(f"view_save_physical_impacts called with {len(physical_list)} items")
+        try:
+            db_physicals = []
+            for r in physical_list:
+                db_physicals.append({
+                    "hazard": r.get("hazard", ""),
+                    "harm_description": r.get("harm_description", ""),
+                    "physical_value": r.get("physical_value", ""),
+                    "impact_class": r.get("impact_class", ""),
+                })
+            physical_json = json.dumps({"physical_hazards": db_physicals})
+            logger.debug(f"Converted to DB format: {len(db_physicals)} items")
+            ids = self.model_save_physicals(physical_json)
+            logger.info(f"Physical impacts saved successfully, ids: {ids}")
+            return True, "", ids
+        except Exception as e:
+            logger.error(f"view_save_physical_impacts failed: {e}", exc_info=True)
+            return False, f"Save failed: {e}", []
+
+    def view_load_physical_impacts(self) -> tuple[Optional[list[dict]], str]:
+        """Load physical impacts."""
+        logger.debug("view_load_physical_impacts called")
+        try:
+            physicals_json = self.model_load_physicals()
+            logger.debug(f"Loaded physicals_json: {physicals_json[:200] if len(physicals_json) > 200 else physicals_json}")
+            data = json.loads(physicals_json)
+            result = data.get("physical_hazards", [])
+            logger.debug(f"Returning {len(result)} physical impacts")
+            return result, ""
+        except Exception as e:
+            logger.error(f"view_load_physical_impacts failed: {e}", exc_info=True)
+            return None, f"Load failed: {e}"
+
+    def view_get_physical_or_default(self, default: list = None) -> list:
+        """Get physical impacts, returning default if not found."""
+        logger.debug("view_get_physical_or_default called")
+        data, err = self.view_load_physical_impacts()
+        logger.debug(f"view_load_physical_impacts returned: data={data is not None}, err={err}")
+        return data if data else (default or [])
+
+    def view_get_physical_raw(self) -> dict:
+        """Get physical impacts in DB format."""
+        logger.debug("view_get_physical_raw called")
+        try:
+            physicals_json = self.model_load_physicals()
+            result = json.loads(physicals_json)
+            logger.debug(f"Returning raw physical data with {len(result.get('physical_hazards', []))} items")
+            return result
+        except Exception as e:
+            logger.debug(f"view_get_physical_raw returning empty (exception: {e})")
+            return {"physical_hazards": []}
+
+    def view_save_failures_raw(self, failures_data: Any) -> tuple[bool, str, list[str]]:
+        """Save failures directly (no conversion)."""
+        logger.debug(f"view_save_failures_raw called with type: {type(failures_data)}")
+        try:
+            if isinstance(failures_data, str):
+                failures_json = failures_data
+            else:
+                failures_json = json.dumps(failures_data)
+            logger.debug(f"Saving failures_json: {failures_json[:200] if len(failures_json) > 200 else failures_json}...")
+            ids = self.model_save_failures(failures_json)
+            logger.info(f"Failures saved successfully, ids: {ids}")
+            return True, "", ids
+        except Exception as e:
+            logger.error(f"view_save_failures_raw failed: {e}", exc_info=True)
+            return False, f"Save failed: {e}", []
+
+    def view_save_failures(self, failures_list: list[dict]) -> tuple[bool, str, list[str]]:
+        """Save failures (converts UI format to DB format)."""
+        logger.debug(f"view_save_failures called with {len(failures_list)} items")
+        try:
+            db_failures = []
+            for r in failures_list:
+                person_aff_str = r.get("person_affected", "")
+                person_aff_list = [p.strip() for p in person_aff_str.split(",") if p.strip()] if person_aff_str else []
+
+                db_failures.append({
+                    "actuator": r.get("actuator", ""),
+                    "failure_mode": r.get("failure_mode", ""),
+                    "failure_description": r.get("failure_description", ""),
+                    "hazard": {
+                        "description": r.get("hazard_description", ""),
+                        "hazard_category": r.get("hazard_category", ""),
+                        "person_affected": person_aff_list,
+                        "importance_score": 0.0,
+                    },
+                })
+            failures_json = json.dumps({"failures": db_failures})
+            logger.debug(f"Converted to DB format: {len(db_failures)} items")
+            ids = self.model_save_failures(failures_json)
+            logger.info(f"Failures saved successfully, ids: {ids}")
+            return True, "", ids
+        except Exception as e:
+            logger.error(f"view_save_failures failed: {e}", exc_info=True)
+            return False, f"Save failed: {e}", []
+
+    def view_load_failures(self) -> tuple[Optional[list[dict]], str]:
+        """Load failures."""
+        logger.debug("view_load_failures called")
+        try:
+            failures_json = self.model_load_failures()
+            logger.debug(f"Loaded failures_json: {failures_json[:200] if len(failures_json) > 200 else failures_json}")
+            data = json.loads(failures_json)
+            result = data.get("failures", [])
+            logger.debug(f"Returning {len(result)} failures")
+            return result, ""
+        except Exception as e:
+            logger.error(f"view_load_failures failed: {e}", exc_info=True)
+            return None, f"Load failed: {e}"
+
+    def view_get_failures_or_default(self, default: list = None) -> list:
+        """Get failures, returning default if not found."""
+        logger.debug("view_get_failures_or_default called")
+        data, err = self.view_load_failures()
+        logger.debug(f"view_load_failures returned: data={data is not None}, err={err}")
+        return data if data else (default or [])
+
+    def view_get_failures_raw(self) -> dict:
+        """Get failures in DB format."""
+        logger.debug("view_get_failures_raw called")
+        try:
+            failures_json = self.model_load_failures()
+            result = json.loads(failures_json)
+            logger.debug(f"Returning raw failures with {len(result.get('failures', []))} items")
+            return result
+        except Exception as e:
+            logger.debug(f"view_get_failures_raw returning empty (exception: {e})")
+            return {"failures": []}
+
+    def view_save_goals(self, goals_data: Any) -> tuple[bool, str, list[str]]:
+        """Save safety goals."""
+        logger.debug(f"view_save_goals called with type: {type(goals_data)}")
+        try:
+            if isinstance(goals_data, str):
+                goals_data = json.loads(goals_data)
+            logger.debug(f"Goals data keys: {goals_data.keys() if isinstance(goals_data, dict) else 'N/A'}")
+            logger.debug(f"Goals count: {len(goals_data.get('safety_goals', [])) if isinstance(goals_data, dict) else 'N/A'}")
+            goals_json = json.dumps(goals_data)
+            ids = self.model_save_goals(goals_json)
+            logger.info(f"Goals saved successfully, ids: {ids}")
+            return True, "", ids
+        except Exception as e:
+            logger.error(f"view_save_goals failed: {e}", exc_info=True)
+            return False, f"Save failed: {e}", []
+
+    def view_load_goals(self) -> tuple[Optional[dict], str]:
+        """Load safety goals."""
+        logger.debug("view_load_goals called")
+        try:
+            goals_json = self.model_load_goals()
+            logger.debug(f"Loaded goals_json: {goals_json[:200] if len(goals_json) > 200 else goals_json}")
+            result = json.loads(goals_json)
+            logger.debug(f"Returning goals with {len(result.get('safety_goals', []))} items")
+            return result, ""
+        except Exception as e:
+            logger.error(f"view_load_goals failed: {e}", exc_info=True)
+            return None, f"Load failed: {e}"
+
+    def view_get_goals_or_default(self, default: dict = None) -> dict:
+        """Get safety goals, returning default if not found."""
+        logger.debug("view_get_goals_or_default called")
+        data, err = self.view_load_goals()
+        logger.debug(f"view_load_goals returned: data={data is not None}, err={err}")
+        return data if data else (default or {})
+
+    def view_get_goals_raw(self) -> dict:
+        """Get safety goals in DB format."""
+        logger.debug("view_get_goals_raw called")
+        try:
+            goals_json = self.model_load_goals()
+            result = json.loads(goals_json)
+            logger.debug(f"Returning raw goals with {len(result.get('safety_goals', []))} items")
+            return result
+        except Exception as e:
+            logger.debug(f"view_get_goals_raw returning empty (exception: {e})")
+            return {"safety_goals": []}
+
+    def view_save_requirements(self, requirements_data: Any) -> tuple[bool, str, list[str]]:
+        """Save safety requirements."""
+        logger.debug(f"view_save_requirements called with type: {type(requirements_data)}")
+        try:
+            if isinstance(requirements_data, str):
+                requirements_data = json.loads(requirements_data)
+            logger.debug(f"Requirements data keys: {requirements_data.keys() if isinstance(requirements_data, dict) else 'N/A'}")
+            logger.debug(f"Requirements count: {len(requirements_data.get('safety_requirements', [])) if isinstance(requirements_data, dict) else 'N/A'}")
+            reqs_json = json.dumps(requirements_data)
+            ids = self.model_save_requirements(reqs_json)
+            logger.info(f"Requirements saved successfully, ids: {ids}")
+            return True, "", ids
+        except Exception as e:
+            logger.error(f"view_save_requirements failed: {e}", exc_info=True)
+            return False, f"Save failed: {e}", []
+
+    def view_load_requirements(self) -> tuple[Optional[dict], str]:
+        """Load safety requirements."""
+        logger.debug("view_load_requirements called")
+        try:
+            reqs_json = self.model_load_requirements()
+            logger.debug(f"Loaded reqs_json: {reqs_json[:200] if len(reqs_json) > 200 else reqs_json}")
+            result = json.loads(reqs_json)
+            logger.debug(f"Returning requirements with {len(result.get('safety_requirements', []))} items")
+            return result, ""
+        except Exception as e:
+            logger.error(f"view_load_requirements failed: {e}", exc_info=True)
+            return None, f"Load failed: {e}"
+
+    def view_get_requirements_or_default(self, default: dict = None) -> dict:
+        """Get safety requirements, returning default if not found."""
+        logger.debug("view_get_requirements_or_default called")
+        data, err = self.view_load_requirements()
+        logger.debug(f"view_load_requirements returned: data={data is not None}, err={err}")
+        return data if data else (default or {})
+
+    def view_get_requirements_raw(self) -> dict:
+        """Get safety requirements in DB format."""
+        logger.debug("view_get_requirements_raw called")
+        try:
+            reqs_json = self.model_load_requirements()
+            result = json.loads(reqs_json)
+            logger.debug(f"Returning raw requirements with {len(result.get('safety_requirements', []))} items")
+            return result
+        except Exception as e:
+            logger.debug(f"view_get_requirements_raw returning empty (exception: {e})")
+            return {"safety_requirements": []}
+
+    def view_clear_all_data(self) -> tuple[bool, str]:
+        """Clear all data from the database."""
+        try:
+            for hazard_id in self.get_hazards():
+                self.delete_hazard(hazard_id)
+
+            for assessment_id in self.get_assessments():
+                self.delete_assessment(assessment_id)
+
+            for physical_id in self.get_physicals():
+                self.delete_physical(physical_id)
+
+            for failure_id in self.get_failures():
+                self.delete_failure(failure_id)
+
+            for goal_id in self.get_goals():
+                self.delete_goal(goal_id)
+
+            for req_id in self.get_requirements():
+                self.delete_requirement(req_id)
+
+            self.r.delete("system")
+            self.r.delete("safety_rating_data")
+
+            return True, ""
+        except Exception as e:
+            return False, f"Clear failed: {e}"
+
+    def view_export_all_to_files(self, output_dir: str = "outputs") -> tuple[bool, str]:
+        """Export all database data to JSON files."""
+        try:
+            os.makedirs(output_dir, exist_ok=True)
+
+            # Export system
+            system, _ = self.view_load_system()
+            if system:
+                with open(os.path.join(output_dir, "step1_system.json"), "w") as f:
+                    json.dump(system, f, indent=2)
+
+            # Export hazards
+            hazards_raw = self.view_get_hazards_raw()
+            if hazards_raw.get("hazard_list"):
+                with open(os.path.join(output_dir, "step2_hazards.json"), "w") as f:
+                    json.dump(hazards_raw, f, indent=2)
+
+            # Export safety rating
+            assessments, _ = self.view_load_assessments()
+            if assessments:
+                rating_meta = self.view_load_safety_rating_meta()
+                rating_data = {**rating_meta, "assessments": assessments}
+                with open(os.path.join(output_dir, "step3_safety_rating.json"), "w") as f:
+                    json.dump(rating_data, f, indent=2)
+
+            # Export physical impacts
+            physicals_raw = self.view_get_physical_raw()
+            if physicals_raw.get("physical_hazards"):
+                with open(os.path.join(output_dir, "step4_physical_impacts.json"), "w") as f:
+                    json.dump(physicals_raw, f, indent=2)
+
+            # Export failures
+            failures_raw = self.view_get_failures_raw()
+            if failures_raw.get("failures"):
+                with open(os.path.join(output_dir, "step5_failure_modes.json"), "w") as f:
+                    json.dump(failures_raw, f, indent=2)
+
+            # Export goals
+            goals_raw = self.view_get_goals_raw()
+            if goals_raw.get("safety_goals"):
+                with open(os.path.join(output_dir, "step7_safety_goals.json"), "w") as f:
+                    json.dump(goals_raw, f, indent=2)
+
+            # Export requirements
+            reqs_raw = self.view_get_requirements_raw()
+            if reqs_raw.get("safety_requirements"):
+                with open(os.path.join(output_dir, "step7_safety_requirements.json"), "w") as f:
+                    json.dump(reqs_raw, f, indent=2)
+
+            return True, ""
+        except Exception as e:
+            return False, f"Export failed: {e}"
 
     def get_system(self):
         return self._get_type("system")
