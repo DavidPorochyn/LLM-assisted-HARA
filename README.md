@@ -38,24 +38,24 @@ sudo apt-get update
 sudo apt-get install redis-stack-server
 ```
 
-1. Make sure you have at least python 3.12 installed.
+### 2. Make sure you have at least python 3.12 installed.
 
-2. Clone the repository:
-    ```bash
-    git clone https://gitlab.lrz.de/00000000014B87F3/rcs-llm-1.git
-    ```
+### 3. Clone the repository:
+```bash
+git clone https://gitlab.lrz.de/00000000014B87F3/rcs-llm-1.git
+```
 
-3. Run the setup.sh script: 
-   ```bash
-   ./setup.sh
-   ```
-   This creates a virtual python environment and installs the required packages. 
+### 4. Run the setup.sh script: 
+```bash
+./setup.sh
+```
+This creates a virtual python environment and installs the required packages. 
 
 
-4. Activate the virtual environment:
-    ```bash
-    source .venv/bin/activate
-    ```
+### 5. Activate the virtual environment:
+```bash
+source .venv/bin/activate
+```
 
 ## Usage
 
