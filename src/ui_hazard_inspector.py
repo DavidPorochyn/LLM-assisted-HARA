@@ -289,12 +289,7 @@ def render_inspector_tab(data_manager):
             # Create a "Synthetic Title"
             # distinct ID + first 40 chars + ellipsis
             short_desc = textwrap.shorten(hazard['description'], width=40, placeholder="...")
-            
-            # Add a status icon for extra utility
-            #icon = "🟢" if hazard['status'] == 'closed' else "🔴"
-            icon = "🔴" 
-            
-            return f"{icon} | {short_desc}"
+            return f"{short_desc}"
 
         hazards = data_manager.view_get_hazards_or_default()
         selected_hazard = st.radio("Select Hazard", options=hazards, format_func=format_hazard_option)
@@ -306,8 +301,3 @@ def render_inspector_tab(data_manager):
         if selected_hazard:
             graph = _generate_hara_graph(selected_hazard["hazard_id"], data_manager)
             st.graphviz_chart(graph)
-        
-            # Verification buttons
-            if st.button("Approve"):
-                data_manager.approve_hazard(selected_hazard)
-                st.success("Verified!")
