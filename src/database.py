@@ -43,6 +43,10 @@ class SafetyDataManager:
             raise KeyError(f"Unknown uuid: {uuid}")
         return res
     
+    def _get_json_view(self, json_obj, *fields):
+        return {f: json_obj.get(f) for f in fields}
+        
+    
     def model_save_system(self, system_json:str):
         data = SystemDescription.model_validate_json(system_json)
         data = data.model_dump(mode="json")
@@ -329,6 +333,16 @@ class SafetyDataManager:
         """Get system from database, returning default if not found."""
         data, _ = self.view_load_system()
         return data if data else (default or {})
+    
+    def view_load_hazard(self, hazard_id) -> dict:
+        h = self.get_hazard(hazard_id)
+        hazard = {
+            "id" : h.get("id"),
+            "description" : h.get("description"),
+            "person_affected": h.get("person_affected"),
+            "hazard_category": h.get("hazard_category")
+        }
+        return hazard
 
     def view_save_hazards(self, hazards_list: list[dict]) -> tuple[bool, str, list[str]]:
         """Save hazards (converts UI format with comma-separated person_affected to list)."""
@@ -407,6 +421,19 @@ class SafetyDataManager:
             return json.loads(hazards_json)
         except Exception:
             return {"hazard_list": []}
+        
+    def view_load_assessment(self, hazard_id) -> dict:
+        ratings = self.r.json().get("safety_rating_data")
+        if not ratings:
+            raise KeyError("No ratings present!")
+        for ass in ratings["assessments"]:
+            hz_id = self._get_deterministic_id(ass["hazard_description"])
+            if hz_id == hazard_id:
+                del ass["hazard_id"]
+                del ass["hazard_description"]
+                del ass["reasoning"]
+                return ass
+        raise KeyError(f"Unknown uuid:{hazard_id}")
 
     def view_save_assessments_raw(self, rating_data: Any) -> tuple[bool, str, list[str]]:
         """Save safety rating data directly."""
@@ -486,6 +513,15 @@ class SafetyDataManager:
         except Exception as e:
             logger.error(f"view_load_assessments failed: {e}", exc_info=True)
             return None, f"Load failed: {e}"
+    
+    def view_load_physical(self, hazard_id) -> dict:
+        p = self.get_physical(hazard_id)
+        physical = {
+            "physical_value": p.get("physical_value"),
+            "impact_class": p.get("impact_class"),
+            "harm_description": p.get("harm_description"),
+        }
+        return physical
 
     def view_save_physical_impacts_raw(self, physical_data: Any) -> tuple[bool, str, list[str]]:
         """Save physical impacts directly (no conversion)."""
@@ -634,6 +670,18 @@ class SafetyDataManager:
         except Exception as e:
             logger.debug(f"view_get_failures_raw returning empty (exception: {e})")
             return {"failures": []}
+        
+    
+    def view_load_hazard_failure_modes(self, hazard_id) -> list[dict]:
+        failure_ids = self.get_failures()
+
+        failures = []
+        for fid in failure_ids:
+            f = self.get_failure(fid)
+            if f["hazard_id"] == hazard_id:
+                failure = self._get_json_view(f, "id", "actuator", "failure_description", "failure_mode")
+                failures.append(failure)
+        return failures
 
     def view_save_goals(self, goals_data: Any) -> tuple[bool, str, list[str]]:
         """Save safety goals."""
@@ -682,6 +730,17 @@ class SafetyDataManager:
         except Exception as e:
             logger.debug(f"view_get_goals_raw returning empty (exception: {e})")
             return {"safety_goals": []}
+        
+    def view_load_safety_goals(self, hazard_id) -> list[dict]:
+        goal_ids = self.get_goals()
+
+        goals = []
+        for gid in goal_ids:
+            g = self.get_goal(gid)
+            if g["hazard_id"] == hazard_id:
+                goal = self._get_json_view(g, "id", "goal_description")
+                goals.append(goal)
+        return goals
 
     def view_save_requirements(self, requirements_data: Any) -> tuple[bool, str, list[str]]:
         """Save safety requirements."""
@@ -730,6 +789,19 @@ class SafetyDataManager:
         except Exception as e:
             logger.debug(f"view_get_requirements_raw returning empty (exception: {e})")
             return {"safety_requirements": []}
+        
+    
+    def view_load_safety_requirements(self, safety_goal_id) -> list[dict]:
+        requirements_ids = self.get_requirements()
+
+        requirements = []
+        for rid in requirements_ids:
+            r = self.get_requirement(rid)
+            if safety_goal_id in r["safety_goal"]:
+                req = self._get_json_view(r, "id", "description", "allocation")
+                requirements.append(req)
+        return requirements
+
 
     def view_clear_all_data(self) -> tuple[bool, str]:
         """Clear all data from the database."""

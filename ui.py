@@ -32,6 +32,7 @@ from src.safety_goals import SafetyGoals
 from src.safety_requirements import SafetyRequirementsGenerator
 from src.database import SafetyDataManager
 from src.logging import log_event
+from src.ui_hazard_inspector import render_inspector_tab
 
 DEFAULT_MODEL = "openai:gpt-5-mini"
 
@@ -219,6 +220,7 @@ tabs = st.tabs([
     "6: Safety Goals",
     "7: Safety Requirements",
     "8: Results",
+    "9: Hazard Inspector",
 ])
 
 client = AiSuiteClient()
@@ -1457,3 +1459,11 @@ with tabs[7]:
         st.dataframe(df_reqs, width="stretch", hide_index=True)
     else:
         st.info("No safety requirements available.")
+
+
+# =============================================================================
+# Tab 9: Hazard inspector
+# =============================================================================
+
+with tabs[8]:
+    render_inspector_tab(db)

@@ -13,8 +13,12 @@
 # outputs folder
 outputs
 
-# python file for quick tests
+# Testing files, for quick code examples
 test.py
+test.html
 
 #idk
 .DS_Store
+
+#logs
+logs
