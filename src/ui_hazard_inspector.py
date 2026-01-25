@@ -1,9 +1,143 @@
-# file: modules/hara_view.py
 import streamlit as st
+import streamlit.components.v1 as components
 import textwrap
 import graphviz
 import src.database as _db
 import re
+
+# =========================================================================
+# Interactive Rendering Helper (New)
+# =========================================================================
+
+def render_interactive_graphviz(dot, height=600):
+    """
+    Renders a Graphviz object as an interactive SVG with Pan/Zoom capabilities.
+    """
+    # 1. Convert Dot to SVG string
+    # We use pipe() to get the SVG source code directly from the Graphviz engine
+    try:
+        svg_bytes = dot.pipe(format='svg')
+        svg_str = svg_bytes.decode('utf-8')
+    except Exception as e:
+        st.error(f"Graphviz rendering failed. Ensure Graphviz is installed on the server. Error: {e}")
+        st.graphviz_chart(dot) # Fallback to static
+        return
+
+    # 2. Clean SVG for responsiveness
+    # Remove fixed width/height attributes so it scales with our JS container
+    svg_str = re.sub(r'width="[^"]*"', '', svg_str, count=1)
+    svg_str = re.sub(r'height="[^"]*"', '', svg_str, count=1)
+
+    # 3. HTML/JS Wrapper for Pan/Zoom
+    # This creates a container that captures mouse events to transform (scale/translate) the SVG
+    html_code = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <style>
+            body {{ margin: 0; padding: 0; overflow: hidden; font-family: sans-serif; }}
+            #graph-container {{
+                width: 100%;
+                height: 100vh;
+                overflow: hidden;
+                background-color: #f8f9fa;
+                border: 1px solid #ddd;
+                border-radius: 4px;
+                position: relative;
+                cursor: grab;
+            }}
+            #graph-container:active {{ cursor: grabbing; }}
+            #graph-content {{
+                transform-origin: 0 0;
+                transition: transform 0.1s ease-out;
+            }}
+            #controls {{
+                position: absolute;
+                bottom: 10px;
+                right: 10px;
+                background: white;
+                padding: 5px;
+                border: 1px solid #ccc;
+                border-radius: 4px;
+                z-index: 100;
+                opacity: 0.8;
+                font-size: 12px;
+            }}
+        </style>
+    </head>
+    <body>
+        <div id="graph-container">
+            <div id="graph-content">
+                {svg_str}
+            </div>
+            <div id="controls">Scroll to Zoom • Drag to Pan</div>
+        </div>
+
+        <script>
+            const container = document.getElementById('graph-container');
+            const content = document.getElementById('graph-content');
+            
+            let state = {{
+                scale: 1,
+                panning: false,
+                pointX: 0,
+                pointY: 0,
+                startX: 0,
+                startY: 0
+            }};
+
+            // ZOOM (Wheel)
+            container.addEventListener('wheel', (e) => {{
+                e.preventDefault();
+                const xs = (e.clientX - container.getBoundingClientRect().x - state.pointX) / state.scale;
+                const ys = (e.clientY - container.getBoundingClientRect().y - state.pointY) / state.scale;
+                
+                const delta = e.deltaY > 0 ? 0.9 : 1.1;
+                state.scale *= delta;
+                
+                // Limit zoom scaling
+                state.scale = Math.min(Math.max(0.1, state.scale), 5);
+
+                state.pointX = e.clientX - container.getBoundingClientRect().x - xs * state.scale;
+                state.pointY = e.clientY - container.getBoundingClientRect().y - ys * state.scale;
+
+                updateTransform();
+            }});
+
+            // PAN (Mouse Drag)
+            container.addEventListener('mousedown', (e) => {{
+                state.panning = true;
+                state.startX = e.clientX - state.pointX;
+                state.startY = e.clientY - state.pointY;
+            }});
+
+            window.addEventListener('mouseup', () => {{
+                state.panning = false;
+            }});
+
+            window.addEventListener('mousemove', (e) => {{
+                if (!state.panning) return;
+                e.preventDefault();
+                state.pointX = e.clientX - state.startX;
+                state.pointY = e.clientY - state.startY;
+                updateTransform();
+            }});
+
+            function updateTransform() {{
+                content.style.transform = `translate(${{state.pointX}}px, ${{state.pointY}}px) scale(${{state.scale}})`;
+            }}
+            
+            // Initial Center (Optional - simplistic centering)
+            state.pointX = 20; 
+            state.pointY = 20;
+            updateTransform();
+        </script>
+    </body>
+    </html>
+    """
+
+    # 4. Render via Streamlit Components
+    components.html(html_code, height=height)
 
 # =========================================================================
 # Graph generation
@@ -71,7 +205,7 @@ def _generate_hara_graph(hazard_id, data_manager: _db.SafetyDataManager):
     with dot.subgraph(name='cluster_inputs') as c:
         for fm in failure_modes:
             fm_html = f'''<
-                <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white">
+                <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="10" BGCOLOR="white">
                     <TR>
                         <TD ALIGN="LEFT" BGCOLOR="{"#EF245A"}">
                             <FONT><b>ID: {fm['id']}</b></FONT>
@@ -120,7 +254,7 @@ def _generate_hara_graph(hazard_id, data_manager: _db.SafetyDataManager):
     assessment_html = "".join(assessment_fields_html)
 
     label_head = f'''<
-    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white">
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="10" BGCOLOR="white">
         <TR>
             <TD ALIGN="LEFT" BGCOLOR="{"#2472EF"}">
                 <FONT><b>ID: {hazard['id']}</b></FONT>
@@ -128,7 +262,7 @@ def _generate_hara_graph(hazard_id, data_manager: _db.SafetyDataManager):
         </TR> 
         <TR>
             <TD>
-                <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" BGCOLOR="white">         
+                <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white">         
                     <TR>
                         {assessment_html}
                     </TR>
@@ -174,11 +308,11 @@ def _generate_hara_graph(hazard_id, data_manager: _db.SafetyDataManager):
         
         # We group the SG in a cluster
         with dot.subgraph(name=f'cluster_goal_{i}') as c:
-            c.attr(label='Safety Chain', style='dashed', color='grey')
+            c.attr(label='Safety Goals', style='dashed', color='grey')
             
             # --- 3. Safety Goal Node ---
             sg_html_raw = f'''<
-                <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white">
+                <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="10" BGCOLOR="white">
                     <TR>
                         <TD ALIGN="LEFT" BGCOLOR="{"#00CC66"}">
                             <FONT><b>{sg_id}</b></FONT>
@@ -229,7 +363,7 @@ def _generate_hara_graph(hazard_id, data_manager: _db.SafetyDataManager):
                     allocations_html = "".join(allocations_html)
                     
                     sr_html_raw = f'''<
-                    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="4" BGCOLOR="white">
+                    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="10" BGCOLOR="white">
                         <TR>
                             <TD ALIGN="LEFT" BGCOLOR="{"#e6f3ff"}">
                                 <FONT><b>{req_id}</b></FONT>
@@ -299,5 +433,12 @@ def render_inspector_tab(data_manager):
         
         # Call internal helper
         if selected_hazard:
-            graph = _generate_hara_graph(selected_hazard["hazard_id"], data_manager)
-            st.graphviz_chart(graph)
+            try:
+                # 1. Generate the DOT object
+                graph = _generate_hara_graph(selected_hazard["hazard_id"], data_manager)
+                
+                # 2. Render it INTERACTIVELY instead of statically
+                render_interactive_graphviz(graph, height=700)
+                
+            except Exception as e:
+                st.error(f"Error generating graph: {e}")
