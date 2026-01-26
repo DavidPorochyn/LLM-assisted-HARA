@@ -62,7 +62,7 @@ class PhysicalStep(BaseHARAStep):
         return generator.improve(user_feedback=feedback)
 
     def _render_editor_section(self):
-        """Custom editor with truncated display and full-text expander."""
+        """Custom editor for physical impacts."""
         st.subheader("Intermediate Results")
 
         physical_obj = sanatize_physical_impacts(self.db.view_get_physical_or_default())
@@ -71,57 +71,40 @@ class PhysicalStep(BaseHARAStep):
             st.info("No physical impacts yet. Run Step 4 to generate.")
             return
 
-        # Build view with truncated text
-        view = []
-        for i, r in enumerate(physical_obj):
-            row_id = (r.get("hazard_id") or "").strip() or f"row_{i}"
-
-            hazard = (r.get("hazard") or "").strip()
-            harm = (r.get("harm_description") or "").strip()
-
-            view.append({
-                "_row_id": row_id,
-                "hazard": hazard[:80] + ("..." if len(hazard) > 80 else ""),
-                "harm_description": harm[:80] + ("..." if len(harm) > 80 else ""),
-                "physical_value": (r.get("physical_value") or "").strip(),
-                "impact_class": (r.get("impact_class") or "").strip(),
-            })
-
         updated = st.data_editor(
-            view,
-            use_container_width=True,
+            physical_obj,
+            width="stretch",
             hide_index=True,
-            num_rows="fixed",
-            column_order=["hazard", "physical_value", "impact_class"],
+            num_rows="dynamic",
+            column_order=["hazard", "harm_description", "physical_value", "impact_class"],
             column_config={
-                "hazard": st.column_config.TextColumn("Hazard", width="large", disabled=True),
-                "physical_value": st.column_config.TextColumn("Physical value", width="large"),
+                "hazard_id": None,
+                "hazard": st.column_config.TextColumn("Hazard", width="medium"),
+                "harm_description": st.column_config.TextColumn("Harm description", width="medium"),
+                "physical_value": st.column_config.TextColumn("Physical value", width="medium"),
                 "impact_class": st.column_config.TextColumn("Impact class", width="small"),
             },
-            key="physical_editor_v3",
+            key="physical_editor_v5",
         )
 
         if st.button("Save edits", key="physical_save_v3"):
-            upd_by_id = {row["_row_id"]: row for row in updated}
+            new_physicals = []
+            for row in updated:
+                hazard = (row.get("hazard") or "").strip()
+                harm_description = (row.get("harm_description") or "").strip()
 
-            for i, r in enumerate(physical_obj):
-                row_id = (r.get("hazard_id") or "").strip() or f"row_{i}"
-                u = upd_by_id.get(row_id)
-                if not u:
+                if not hazard and not harm_description:
                     continue
-                r["physical_value"] = (u.get("physical_value") or "").strip()
-                r["impact_class"] = (u.get("impact_class") or "").strip()
 
-            phys = sanatize_physical_impacts(physical_obj)
+                new_physicals.append({
+                    "hazard": hazard,
+                    "harm_description": harm_description,
+                    "physical_value": (row.get("physical_value") or "").strip(),
+                    "impact_class": (row.get("impact_class") or "").strip(),
+                })
+
+            phys = sanatize_physical_impacts(new_physicals)
             success, err, _ = self.db.view_save_physical_impacts(phys)
             show_save_result(success, err)
-
-        with st.expander("Show full text (read-only)"):
-            for i, r in enumerate(physical_obj):
-                st.markdown(f"**{i} - Hazard**")
-                st.write(r.get("hazard", ""))
-                st.markdown("**Harm**")
-                st.write(r.get("harm_description", ""))
-                st.markdown("---")
 
         debug_json(physical_obj, label="Raw Physical Impacts JSON (debug)")

@@ -10,7 +10,7 @@ import fakeredis
 
 from src.aisuite_client import AiSuiteClient
 from src.database import SafetyDataManager
-from src.ui_hazard_inspector import render_inspector_tab
+from src.ui_components.hazard_inspector import render_inspector_tab
 from src.ui_components.sidebar import show_db_status
 from src.ui_components.results_tab import render_results_tab
 from src.ui_components.steps import (

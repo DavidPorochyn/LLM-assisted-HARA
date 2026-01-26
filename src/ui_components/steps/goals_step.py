@@ -77,7 +77,6 @@ class GoalsStep(BaseHARAStep):
             )
             submitted = st.form_submit_button("Save edits")
             if submitted:
-                # Convert back to the original format for storage
                 goals_list = []
                 for row in updated:
                     goals_list.append({

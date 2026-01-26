@@ -23,6 +23,56 @@ def _parse_json_maybe(x: Any) -> Any:
             return None
     return x
 
+def _normalize_person_affected(value: Any) -> str:
+    """Convert person_affected to a clean comma-separated string.
+
+    Handles: list, string (possibly nested/escaped), or None.
+    """
+    if value is None:
+        return ""
+
+    # If it's already a list, join it
+    if isinstance(value, list):
+        # Recursively normalize each item in case of nested lists
+        items = []
+        for item in value:
+            normalized = _normalize_person_affected(item)
+            if normalized:
+                items.append(normalized)
+        return ", ".join(items)
+
+    # If it's a string, check if it looks like a stringified list
+    if isinstance(value, str):
+        value = value.strip()
+        if not value:
+            return ""
+
+        # Try to parse as JSON if it looks like a list
+        if value.startswith("[") and value.endswith("]"):
+            try:
+                parsed = json.loads(value)
+                if isinstance(parsed, list):
+                    return _normalize_person_affected(parsed)
+            except json.JSONDecodeError:
+                pass
+
+        # Try to unescape and parse nested strings
+        if "\\'" in value or '\\"' in value:
+            try:
+                # Try multiple levels of unescaping
+                unescaped = value.replace("\\'", "'").replace('\\"', '"')
+                if unescaped.startswith("["):
+                    parsed = json.loads(unescaped)
+                    if isinstance(parsed, list):
+                        return _normalize_person_affected(parsed)
+            except (json.JSONDecodeError, ValueError):
+                pass
+
+        return value
+
+    return str(value).strip()
+
+
 def sanatize_hazards(x: Any) -> list[dict]:
     x = _parse_json_maybe(x)
 
@@ -45,7 +95,7 @@ def sanatize_hazards(x: Any) -> list[dict]:
             "hazard_id": hazard_id,
             "description": str(row.get("description", "") or "").strip(),
             "hazard_category": str(row.get("hazard_category", "") or "").strip(),
-            "person_affected": str(row.get("person_affected", "") or "").strip(),
+            "person_affected": _normalize_person_affected(row.get("person_affected")),
         }
 
 

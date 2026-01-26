@@ -28,19 +28,14 @@ class BaseHARAStep(ABC):
         st.header(f"Step {self.config.step_number}: {self.config.title}")
         st.write(self.config.description)
 
-        # Custom pre-generate UI (e.g., domain selector for safety rating)
         self.render_pre_generate()
 
-        # Generate section
         self._render_generate_section()
 
-        # Improve section
         self._render_improve_section()
 
-        # Intermediate results / editor
         self._render_editor_section()
 
-        # Import section
         self._render_import_section()
 
     def render_pre_generate(self):
@@ -50,7 +45,6 @@ class BaseHARAStep(ABC):
     def _render_generate_section(self):
         """Render the generate button and logic."""
         if st.button(f"Run Step {self.config.step_number} (Generate {self.config.title})"):
-            # Check prerequisites
             checks = [(func(), msg) for func, msg in self.config.prerequisites]
             if not prerequisite_check(checks):
                 return
@@ -59,7 +53,7 @@ class BaseHARAStep(ABC):
                 output = self._run_generate()
 
             if output is None:
-                return  # Error already handled in _run_generate
+                return
 
             data = parse_json_output(output, self.config.output_default_key)
             self._post_generate(data)
@@ -100,7 +94,7 @@ class BaseHARAStep(ABC):
                 improved = self._run_improve(prev_data, fb)
 
             if improved is None:
-                return  # Error already handled
+                return
 
             data = parse_json_output(improved, self.config.output_default_key)
             self._post_improve(data, fb)
@@ -135,7 +129,6 @@ class BaseHARAStep(ABC):
             st.info(f"No {self.config.title.lower()} yet. Run Step {self.config.step_number} to generate.")
             return
 
-        # Subclasses can override editor rendering
         self.render_editor(data)
 
         debug_json(data, label=f"Raw {self.config.title} JSON (debug)")
@@ -177,12 +170,11 @@ class BaseHARAStep(ABC):
     def _has_previous_data(self, data: Any) -> bool:
         """Check if previous data exists. Override for custom logic."""
         if isinstance(data, dict):
-            # Check for common list keys
             for key in ["hazard_list", "physical_hazards", "failures",
                        "safety_goals", "safety_requirements", "assessments"]:
                 if data.get(key):
                     return True
-            return bool(data.get("name"))  # For system definition
+            return bool(data.get("name"))
         return bool(data)
 
     def _process_edited_data(self, updated: list[dict]) -> Any:

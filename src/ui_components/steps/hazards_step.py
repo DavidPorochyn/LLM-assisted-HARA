@@ -21,7 +21,7 @@ class HazardsStep(BaseHARAStep):
             description="Uses System + Persons from Step 1",
             feedback_key="hazards_feedback",
             get_data_func=db.view_get_hazards_raw,
-            save_data_func=lambda d: db.view_save_hazards(sanatize_hazards(d)),
+            save_data_func=db.view_save_hazards,
             save_raw_func=db.view_save_hazards_raw,
             sanitize_func=sanatize_hazards,
             prerequisites=[

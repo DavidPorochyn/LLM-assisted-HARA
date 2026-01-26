@@ -25,7 +25,7 @@ def render_system_results(syst: dict) -> None:
                 st.write("Nothing here.")
                 return
             df = pd.DataFrame({title: items})
-            st.dataframe(df, use_container_width=True, hide_index=True)
+            st.dataframe(df, width="stretch", hide_index=True)
 
     show_list("Components", syst.get("components", []))
     show_list("Actuators", syst.get("actuators", []))
@@ -44,7 +44,7 @@ def render_hazard_table(hazards: list) -> None:
     df = pd.json_normalize(hazards)
     preferred = ["hazard_id", "description", "hazard_category", "person_affected"]
     cols = [c for c in preferred if c in df.columns]
-    st.dataframe(df[cols] if cols else df, use_container_width=True)
+    st.dataframe(df[cols] if cols else df, width="stretch")
 
 
 def render_safety_rating_table(rating_data: dict) -> None:
@@ -87,7 +87,7 @@ def render_safety_rating_table(rating_data: dict) -> None:
 
     st.dataframe(
         df[cols] if cols else df,
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         column_config=column_config,
     )
@@ -97,7 +97,6 @@ def render_results_tab(db):
     """Render the complete results tab."""
     st.header("Results")
 
-    # Load all data from database
     syst = sanatize_system(db.view_get_system_or_default())
     haz = sanatize_hazards(db.view_get_hazards_or_default())
     phys = sanatize_physical_impacts(db.view_get_physical_or_default())
@@ -105,7 +104,6 @@ def render_results_tab(db):
     goals = sanatize_safety_goals(db.view_get_goals_or_default())
     reqs = sanatize_safety_requirements(db.view_get_requirements_or_default())
 
-    # Safety rating with metadata (load from database)
     assessments = db.view_load_assessments()[0] or []
     rating_meta = db.view_load_safety_rating_meta()
     rating = {**rating_meta, "assessments": assessments}
@@ -114,34 +112,30 @@ def render_results_tab(db):
     render_hazard_table(haz)
     render_safety_rating_table(rating)
 
-    # Physical Impacts table
     st.subheader("Physical Impacts")
     if phys:
         df_phys = pd.json_normalize(phys)
-        st.dataframe(df_phys, use_container_width=True, hide_index=True)
+        st.dataframe(df_phys, width="stretch", hide_index=True)
     else:
         st.info("No physical impacts available.")
 
-    # Failure Modes table
     st.subheader("Failure Modes")
     if failures:
         df_fail = pd.json_normalize(failures)
-        st.dataframe(df_fail, use_container_width=True, hide_index=True)
+        st.dataframe(df_fail, width="stretch", hide_index=True)
     else:
         st.info("No failure modes available.")
 
-    # Safety Goals table
     st.subheader("Safety Goals")
     if goals:
         df_goals = pd.DataFrame(goals)
-        st.dataframe(df_goals, use_container_width=True, hide_index=True)
+        st.dataframe(df_goals, width="stretch", hide_index=True)
     else:
         st.info("No safety goals available.")
 
-    # Safety Requirements table
     st.subheader("Safety Requirements")
     if reqs:
         df_reqs = pd.DataFrame(reqs)
-        st.dataframe(df_reqs, use_container_width=True, hide_index=True)
+        st.dataframe(df_reqs, width="stretch", hide_index=True)
     else:
         st.info("No safety requirements available.")

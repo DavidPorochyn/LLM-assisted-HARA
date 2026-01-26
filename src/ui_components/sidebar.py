@@ -11,7 +11,6 @@ def show_db_status(db: SafetyDataManager):
 
         st.divider()
 
-        # Database actions
         col1, col2 = st.columns(2)
         with col1:
             if st.button("Export All", help="Export all data to JSON files"):

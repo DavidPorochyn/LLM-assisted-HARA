@@ -55,16 +55,12 @@ class SystemStep(BaseHARAStep):
             height=180,
         )
 
-        # Generate section
         self._render_generate_section()
 
-        # Improve section
         self._render_improve_section()
 
-        # Editor section (custom for system)
         self._render_system_editor()
 
-        # Import section
         self._render_import_section()
 
     def _render_generate_section(self):

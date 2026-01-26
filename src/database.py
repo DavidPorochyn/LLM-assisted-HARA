@@ -224,16 +224,31 @@ class SafetyDataManager:
     
     def model_load_physical(self, hazard_uuid):
         physical = self.get_physical(hazard_uuid)
-        hazard = json.loads(self.model_load_hazard(hazard_uuid))
+
+        try:
+            hazard = json.loads(self.model_load_hazard(hazard_uuid))
+            hazard_desc = hazard["description"]
+        except KeyError:
+            # Hazard was deleted/regenerated - use placeholder
+            hazard_desc = "[Hazard no longer exists]"
 
         del physical["hazard_id"]
-        physical["hazard"] = hazard["description"]
+        physical["hazard"] = hazard_desc
         return json.dumps(physical)
 
     def model_load_failure(self, failure_uuid):
         failure = self.get_failure(failure_uuid)
         h_id = failure["hazard_id"]
-        hazard = json.loads(self.model_load_hazard(h_id))
+
+        try:
+            hazard = json.loads(self.model_load_hazard(h_id))
+        except KeyError:
+            # Hazard was deleted/regenerated - use placeholder
+            hazard = {
+                "description": "[Hazard no longer exists]",
+                "hazard_category": "",
+                "person_affected": []
+            }
 
         del failure["hazard_id"]
         del failure["id"]
@@ -244,7 +259,16 @@ class SafetyDataManager:
     def model_load_goal(self, goal_uuid):
         goal = self.get_goal(goal_uuid)
         h_id = goal["hazard_id"]
-        hazard = json.loads(self.model_load_hazard(h_id))
+
+        try:
+            hazard = json.loads(self.model_load_hazard(h_id))
+        except KeyError:
+            # Hazard was deleted/regenerated - use placeholder
+            hazard = {
+                "description": "[Hazard no longer exists]",
+                "hazard_category": "",
+                "person_affected": []
+            }
 
         del goal["id"]
         del goal["hazard_id"]
@@ -256,12 +280,16 @@ class SafetyDataManager:
         requirement = self.get_requirement(requirement_uuid)
 
         del requirement["id"]
-        
+
         goals = []
         for g_id in requirement["safety_goal"]:
-            goal = json.loads(self.model_load_goal(g_id))
-            goals.append(goal["goal_description"])
-        
+            try:
+                goal = json.loads(self.model_load_goal(g_id))
+                goals.append(goal["goal_description"])
+            except KeyError:
+                # Skip missing goals, use the ID as placeholder
+                goals.append(f"[Missing goal: {g_id[:8]}...]")
+
         requirement["safety_goal"] = goals
         return json.dumps(requirement)
 
@@ -279,28 +307,48 @@ class SafetyDataManager:
         f_list = self.get_failures()
         failures = {"failures": []}
         for f_id in f_list:
-            failures["failures"].append(json.loads(self.model_load_failure(f_id)))
+            try:
+                failures["failures"].append(json.loads(self.model_load_failure(f_id)))
+            except KeyError as e:
+                # Failure record itself is missing or corrupted
+                logger.debug(f"Skipping failure {f_id}: {e}")
+                continue
         return json.dumps(failures)
 
     def model_load_goals(self):
         g_list = self.get_goals()
         goals = {"safety_goals": []}
         for g_id in g_list:
-            goals["safety_goals"].append(json.loads(self.model_load_goal(g_id)))
+            try:
+                goals["safety_goals"].append(json.loads(self.model_load_goal(g_id)))
+            except KeyError as e:
+                # Goal record itself is missing or corrupted
+                logger.debug(f"Skipping goal {g_id}: {e}")
+                continue
         return json.dumps(goals)
 
     def model_load_requirements(self):
         r_list = self.get_requirements()
         requirements = {"safety_requirements": []}
         for r_id in r_list:
-            requirements["safety_requirements"].append(json.loads(self.model_load_requirement(r_id)))
+            try:
+                requirements["safety_requirements"].append(json.loads(self.model_load_requirement(r_id)))
+            except KeyError as e:
+                # Requirement record itself is missing or corrupted
+                logger.debug(f"Skipping requirement {r_id}: {e}")
+                continue
         return json.dumps(requirements)
 
     def model_load_physicals(self):
         p_list = self.get_physicals()
         physicals = {"physical_hazards": []}
         for p_id in p_list:
-            physicals["physical_hazards"].append(json.loads(self.model_load_physical(p_id)))
+            try:
+                physicals["physical_hazards"].append(json.loads(self.model_load_physical(p_id)))
+            except KeyError as e:
+                # Physical record itself is missing or corrupted
+                logger.debug(f"Skipping physical {p_id}: {e}")
+                continue
         return json.dumps(physicals)
 
     # =========================================================================
@@ -344,9 +392,40 @@ class SafetyDataManager:
         }
         return hazard
 
+    def _clear_hazards_index(self):
+        """Clear all hazards from index (for replace operations)."""
+        for hazard_id in list(self.get_hazards()):
+            self.delete_hazard(hazard_id)
+
+    def _clear_failures_index(self):
+        """Clear all failures from index (for replace operations)."""
+        for failure_id in list(self.get_failures()):
+            self.delete_failure(failure_id)
+
+    def _clear_goals_index(self):
+        """Clear all goals from index (for replace operations)."""
+        for goal_id in list(self.get_goals()):
+            self.delete_goal(goal_id)
+
+    def _clear_requirements_index(self):
+        """Clear all requirements from index (for replace operations)."""
+        for req_id in list(self.get_requirements()):
+            self.delete_requirement(req_id)
+
+    def _clear_physicals_index(self):
+        """Clear all physical impacts from index (for replace operations)."""
+        for phys_id in list(self.get_physicals()):
+            self.delete_physical(phys_id)
+
     def view_save_hazards(self, hazards_list: list[dict]) -> tuple[bool, str, list[str]]:
-        """Save hazards (converts UI format with comma-separated person_affected to list)."""
+        """Save hazards (converts UI format with comma-separated person_affected to list).
+
+        Clears existing hazards first to handle deletions properly.
+        """
         try:
+            # Clear existing hazards first to handle deletions
+            self._clear_hazards_index()
+
             db_hazards = []
             for h in hazards_list:
                 person_affected = h.get("person_affected", "")
@@ -426,13 +505,19 @@ class SafetyDataManager:
         ratings = self.r.json().get("safety_rating_data")
         if not ratings:
             raise KeyError("No ratings present!")
-        for ass in ratings["assessments"]:
-            hz_id = self._get_deterministic_id(ass["hazard_description"])
+        assessments = ratings.get("assessments", [])
+        for ass in assessments:
+            hazard_desc = ass.get("hazard_description", "")
+            if not hazard_desc:
+                continue
+            hz_id = self._get_deterministic_id(hazard_desc)
             if hz_id == hazard_id:
-                del ass["hazard_id"]
-                del ass["hazard_description"]
-                del ass["reasoning"]
-                return ass
+                # Make a copy to avoid modifying stored data
+                result = dict(ass)
+                result.pop("hazard_id", None)
+                result.pop("hazard_description", None)
+                result.pop("reasoning", None)
+                return result
         raise KeyError(f"Unknown uuid:{hazard_id}")
 
     def view_save_assessments_raw(self, rating_data: Any) -> tuple[bool, str, list[str]]:
@@ -540,9 +625,15 @@ class SafetyDataManager:
             return False, f"Save failed: {e}", []
 
     def view_save_physical_impacts(self, physical_list: list[dict]) -> tuple[bool, str, list[str]]:
-        """Save physical impacts (converts UI format to DB format)."""
+        """Save physical impacts (converts UI format to DB format).
+
+        Clears existing physical impacts first to handle deletions properly.
+        """
         logger.debug(f"view_save_physical_impacts called with {len(physical_list)} items")
         try:
+            # Clear existing physical impacts first to handle deletions
+            self._clear_physicals_index()
+
             db_physicals = []
             for r in physical_list:
                 db_physicals.append({
@@ -610,9 +701,15 @@ class SafetyDataManager:
             return False, f"Save failed: {e}", []
 
     def view_save_failures(self, failures_list: list[dict]) -> tuple[bool, str, list[str]]:
-        """Save failures (converts UI format to DB format)."""
+        """Save failures (converts UI format to DB format).
+
+        Clears existing failures first to handle deletions properly.
+        """
         logger.debug(f"view_save_failures called with {len(failures_list)} items")
         try:
+            # Clear existing failures first to handle deletions
+            self._clear_failures_index()
+
             db_failures = []
             for r in failures_list:
                 person_aff_str = r.get("person_affected", "")
@@ -684,9 +781,15 @@ class SafetyDataManager:
         return failures
 
     def view_save_goals(self, goals_data: Any) -> tuple[bool, str, list[str]]:
-        """Save safety goals."""
+        """Save safety goals.
+
+        Clears existing goals first to handle deletions properly.
+        """
         logger.debug(f"view_save_goals called with type: {type(goals_data)}")
         try:
+            # Clear existing goals first to handle deletions
+            self._clear_goals_index()
+
             if isinstance(goals_data, str):
                 goals_data = json.loads(goals_data)
             logger.debug(f"Goals data keys: {goals_data.keys() if isinstance(goals_data, dict) else 'N/A'}")
@@ -743,9 +846,15 @@ class SafetyDataManager:
         return goals
 
     def view_save_requirements(self, requirements_data: Any) -> tuple[bool, str, list[str]]:
-        """Save safety requirements."""
+        """Save safety requirements.
+
+        Clears existing requirements first to handle deletions properly.
+        """
         logger.debug(f"view_save_requirements called with type: {type(requirements_data)}")
         try:
+            # Clear existing requirements first to handle deletions
+            self._clear_requirements_index()
+
             if isinstance(requirements_data, str):
                 requirements_data = json.loads(requirements_data)
             logger.debug(f"Requirements data keys: {requirements_data.keys() if isinstance(requirements_data, dict) else 'N/A'}")

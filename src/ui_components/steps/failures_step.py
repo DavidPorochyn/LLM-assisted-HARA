@@ -72,7 +72,7 @@ class FailuresStep(BaseHARAStep):
         return generator.improve(user_feedback=feedback)
 
     def _render_editor_section(self):
-        """Custom editor with truncated hazard display."""
+        """Custom editor for failure modes."""
         st.subheader("Intermediate Results")
 
         failures_obj = sanatize_failures(self.db.view_get_failures_or_default())
@@ -81,49 +81,43 @@ class FailuresStep(BaseHARAStep):
             st.info("No failure modes yet.")
             return
 
-        # Build view with truncated text
-        view = []
-        for r in failures_obj:
-            hz = (r.get("hazard_description") or "").strip()
-            view.append({
-                "actuator": r.get("actuator", ""),
-                "failure_mode": r.get("failure_mode", ""),
-                "failure_description": r.get("failure_description", ""),
-                "hazard_description": hz[:120] + ("..." if len(hz) > 120 else ""),
-                "hazard_category": r.get("hazard_category", ""),
-                "person_affected": r.get("person_affected", ""),
-            })
-
         updated = st.data_editor(
-            view,
-            use_container_width=True,
+            failures_obj,
+            width="stretch",
             hide_index=True,
-            num_rows="fixed",
+            num_rows="dynamic",
             column_config={
                 "actuator": st.column_config.TextColumn("Actuator", width="medium"),
                 "failure_mode": st.column_config.TextColumn("Failure mode", width="small"),
                 "failure_description": st.column_config.TextColumn("Failure description", width="large"),
-                "hazard_description": st.column_config.TextColumn("Hazard", width="large", disabled=True),
-                "hazard_category": st.column_config.TextColumn("Category", width="small", disabled=True),
-                "person_affected": st.column_config.TextColumn("Person", width="small", disabled=True),
+                "hazard_description": st.column_config.TextColumn("Hazard", width="large"),
+                "hazard_category": st.column_config.TextColumn("Category", width="small"),
+                "person_affected": st.column_config.TextColumn("Person", width="small"),
             },
             key="failures_editor",
         )
 
         if st.button("Save edits", key="failures_save"):
-            for i in range(len(failures_obj)):
-                failures_obj[i]["actuator"] = (updated[i].get("actuator") or "").strip()
-                failures_obj[i]["failure_mode"] = (updated[i].get("failure_mode") or "").strip()
-                failures_obj[i]["failure_description"] = (updated[i].get("failure_description") or "").strip()
+            new_failures = []
+            for row in updated:
+                actuator = (row.get("actuator") or "").strip()
+                failure_mode = (row.get("failure_mode") or "").strip()
+                failure_description = (row.get("failure_description") or "").strip()
 
-            failures = sanatize_failures(failures_obj)
+                if not actuator and not failure_mode and not failure_description:
+                    continue
+
+                new_failures.append({
+                    "actuator": actuator,
+                    "failure_mode": failure_mode,
+                    "failure_description": failure_description,
+                    "hazard_description": (row.get("hazard_description") or "").strip(),
+                    "hazard_category": (row.get("hazard_category") or "").strip(),
+                    "person_affected": (row.get("person_affected") or "").strip(),
+                })
+
+            failures = sanatize_failures(new_failures)
             success, err, _ = self.db.view_save_failures(failures)
             show_save_result(success, err)
-
-        with st.expander("Show full hazard text (read-only)"):
-            for i, r in enumerate(failures_obj):
-                st.markdown(f"**{i} - Hazard**")
-                st.write(r.get("hazard_description", ""))
-                st.markdown("---")
 
         debug_json(failures_obj, label="Raw Failure Modes JSON (debug)")

@@ -82,11 +82,9 @@ class RequirementsStep(BaseHARAStep):
                 # Convert back to the original format for storage
                 reqs_list = []
                 for row in updated:
-                    # Parse safety_goal back to list (separated by semicolon)
                     sg_str = row.get("safety_goal", "")
                     safety_goals = [g.strip() for g in sg_str.split(";") if g.strip()]
 
-                    # Parse allocation back to list (separated by comma)
                     alloc_str = row.get("allocation", "")
                     allocations = [a.strip() for a in alloc_str.split(",") if a.strip()]
 
