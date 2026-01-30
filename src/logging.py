@@ -31,6 +31,7 @@ def log_event(
 ) -> None:
     _ensure_dir(log_path)
 
+    print("LOG PATH:", os.path.abspath(log_path))
     event = {
         "event_id": str(uuid.uuid4()),
         "ts": _now_iso(),
