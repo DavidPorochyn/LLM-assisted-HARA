@@ -8,13 +8,11 @@ from ..step_config import StepConfig
 from ..json_utils import to_json
 from src.hazards import Hazards
 from src.sanatize import sanatize_hazards
-from src.logging import log_event
 
 
 class HazardsStep(BaseHARAStep):
     """Hazards identification step."""
 
-    # Default hazard categories available for selection
     HAZARD_CATEGORIES = [
         "electrical",
         "mechanical",
@@ -56,7 +54,6 @@ class HazardsStep(BaseHARAStep):
         self.tool_version = tool_version
 
     def render_pre_generate(self):
-        """Add hazard categories selector before generate button."""
         st.session_state.setdefault("hazard_categories", self.HAZARD_CATEGORIES.copy())
         st.multiselect(
             "Hazard Categories",
@@ -73,51 +70,41 @@ class HazardsStep(BaseHARAStep):
         return Hazards(to_json(system_data), to_json(persons_data), categories=categories)
 
     def _get_previous_data_for_improve(self) -> Any:
-        """Get raw hazards for improvement."""
         return self.db.view_get_hazards_raw()
 
     def _has_previous_data(self, data: Any) -> bool:
         return bool(data.get("hazard_list"))
 
     def _post_generate(self, data: dict):
-        """Log the generation event."""
         system_data = self.db.view_get_system_or_default()
         persons_data = {"persons_at_risk": system_data.get("people", [])}
-        log_event(
-            event_type="run_step",
-            project_id=self.project_id,
-            session_id=self.session_id,
-            step="hazards",
-            tool_version=self.tool_version,
-            payload={
-                "system": system_data,
-                "persons": persons_data,
-                "hazards_out": data,
-                "source": "generate",
-            },
-        )
+        categories = st.session_state.get("hazard_categories", self.HAZARD_CATEGORIES)
+
+        self._log_event("run_step", {
+            "step": "hazards",
+            "system": system_data,
+            "persons": persons_data,
+            "hazard_categories": categories,
+            "hazards_out": data,
+            "source": "generate",
+        })
 
     def _post_improve(self, data: dict, feedback: str):
-        """Log the improvement event."""
         system_data = self.db.view_get_system_or_default()
         persons_data = {"persons_at_risk": system_data.get("people", [])}
+        categories = st.session_state.get("hazard_categories", self.HAZARD_CATEGORIES)
         prev_raw = self.db.view_get_hazards_raw()
-        log_event(
-            event_type="improve",
-            project_id=self.project_id,
-            session_id=self.session_id,
-            step="hazards",
-            tool_version=self.tool_version,
-            payload={
-                "system": system_data,
-                "persons": persons_data,
-                "hazards_before": prev_raw,
-                "user_feedback": feedback,
-                "hazards_after": data,
-                "source": "improve",
-            },
-        )
+
+        self._log_event("improve", {
+            "step": "hazards",
+            "system": system_data,
+            "persons": persons_data,
+            "hazard_categories": categories,
+            "hazards_before": prev_raw,
+            "user_feedback": feedback,
+            "hazards_after": data,
+            "source": "improve",
+        })
 
     def _process_edited_data(self, updated: list[dict]) -> list[dict]:
-        """Process edited hazards."""
         return sanatize_hazards(updated)

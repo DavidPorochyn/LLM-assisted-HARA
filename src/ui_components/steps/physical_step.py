@@ -66,6 +66,7 @@ class PhysicalStep(BaseHARAStep):
         st.subheader("Intermediate Results")
 
         physical_obj = sanatize_physical_impacts(self.db.view_get_physical_or_default())
+        before_state = list(physical_obj)
 
         if not physical_obj:
             st.info("No physical impacts yet. Run Step 4 to generate.")
@@ -105,6 +106,19 @@ class PhysicalStep(BaseHARAStep):
 
             phys = sanatize_physical_impacts(new_physicals)
             success, err, _ = self.db.view_save_physical_impacts(phys)
+
+            if success:
+                self._log_event(
+                    "edit",
+                    {
+                        "before": before_state,
+                        "after": phys,
+                        "source": "manual_edit",
+                    },
+                )
+
+            show_save_result(success, err)
+
             show_save_result(success, err)
 
         debug_json(physical_obj, label="Raw Physical Impacts JSON (debug)")

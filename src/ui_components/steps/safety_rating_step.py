@@ -139,11 +139,22 @@ class SafetyRatingStep(BaseHARAStep):
             )
             submitted = st.form_submit_button("Save edits")
             if submitted:
+                before_state = {"meta": rating_meta, "assessments": assessments}
                 rating_data = {
                     **rating_meta,
                     "assessments": updated,
                 }
                 success, err, _ = self.db.view_save_assessments(rating_data)
+                if success:
+                    self._log_event(
+                        "edit",
+                        {
+                            "before": before_state,
+                            "after": rating_data,
+                            "source": "manual_edit",
+                        },
+                    )
+
                 show_save_result(success, err)
 
         debug_json({"meta": rating_meta, "assessments": assessments}, label="Raw Safety Rating JSON (debug)")

@@ -13,6 +13,7 @@ from .common_widgets import (
     import_json_section,
 )
 from src.editors import edit_records_table, debug_json
+from src.logging import log_event
 
 
 class BaseHARAStep(ABC):
@@ -29,13 +30,9 @@ class BaseHARAStep(ABC):
         st.write(self.config.description)
 
         self.render_pre_generate()
-
         self._render_generate_section()
-
         self._render_improve_section()
-
         self._render_editor_section()
-
         self._render_import_section()
 
     def render_pre_generate(self):
@@ -56,13 +53,26 @@ class BaseHARAStep(ABC):
                 return
 
             data = parse_json_output(output, self.config.output_default_key)
-            self._post_generate(data)
+            if isinstance(data, str):
+                st.error("Model returned invalid JSON.")
+                return
 
             save_func = self.config.save_raw_func or self.config.save_data_func
             result = save_func(data)
             success = result[0] if isinstance(result, tuple) else result
             err = result[1] if isinstance(result, tuple) and len(result) > 1 else ""
+            if success:
+                self._log_event(
+                    "run_step",
+                    {
+                        "out": data,
+                        "source": "generate",
+                    },
+                )
+
+
             show_save_result(success, err, f"{self.config.title} generated and saved!")
+
 
     def _run_generate(self) -> Any:
         """Run the generation. Override for custom generation logic."""
@@ -97,13 +107,28 @@ class BaseHARAStep(ABC):
                 return
 
             data = parse_json_output(improved, self.config.output_default_key)
-            self._post_improve(data, fb)
+            if isinstance(data, str):
+                st.error("Model returned invalid JSON.")
+                return
 
             save_func = self.config.save_raw_func or self.config.save_data_func
             result = save_func(data)
             success = result[0] if isinstance(result, tuple) else result
             err = result[1] if isinstance(result, tuple) and len(result) > 1 else ""
+
+            if success:
+                self._log_event(
+                    "improve",
+                    {
+                        "before": prev_data,
+                        "user_feedback": fb,
+                        "after": data,
+                        "source": "improve",
+                    },
+                )
+
             show_save_result(success, err, f"{self.config.title} improved and saved!")
+
 
     def _get_previous_data_for_improve(self) -> Any:
         """Get previous data for improvement. Override if needed."""
@@ -130,11 +155,12 @@ class BaseHARAStep(ABC):
             return
 
         self.render_editor(data)
-
         debug_json(data, label=f"Raw {self.config.title} JSON (debug)")
 
     def render_editor(self, data: list[dict]):
         """Override to customize editor. Default uses edit_records_table."""
+        before_raw = self.config.get_data_func()
+
         with st.form(f"{self.config.editor_key}_form", border=True):
             updated = edit_records_table(
                 self.config.title,
@@ -149,7 +175,20 @@ class BaseHARAStep(ABC):
                 result = self.config.save_data_func(processed)
                 success = result[0] if isinstance(result, tuple) else result
                 err = result[1] if isinstance(result, tuple) and len(result) > 1 else ""
+
+                if success:
+                    self._log_event(
+                        "edit",
+                        {
+                            "before": before_raw,
+                            "after": processed,
+                            "source": "manual_edit",
+                        },
+                    )
+
                 show_save_result(success, err)
+
+
 
     def _render_import_section(self):
         """Render the import from JSON section."""
@@ -171,7 +210,7 @@ class BaseHARAStep(ABC):
         """Check if previous data exists. Override for custom logic."""
         if isinstance(data, dict):
             for key in ["hazard_list", "physical_hazards", "failures",
-                       "safety_goals", "safety_requirements", "assessments"]:
+                        "safety_goals", "safety_requirements", "assessments"]:
                 if data.get(key):
                     return True
             return bool(data.get("name"))
@@ -181,10 +220,16 @@ class BaseHARAStep(ABC):
         """Process edited data before saving. Override for custom transformation."""
         return updated
 
-    def _post_generate(self, data: dict):
-        """Hook called after generation, before saving. Override for logging, etc."""
-        pass
-
-    def _post_improve(self, data: dict, feedback: str):
-        """Hook called after improvement, before saving. Override for logging, etc."""
-        pass
+    def _log_event(self, event_type: str, payload: dict) -> None:
+        print("log event base helper")
+        try:
+            log_event(
+                event_type=event_type,
+                project_id=st.session_state.get("project_id", "0"),
+                session_id=st.session_state.get("session_id", "unknown-session"),
+                step=self.config.editor_key,
+                tool_version=st.session_state.get("tool_version", "Alpha"),
+                payload=payload,
+            )
+        except Exception:
+            pass
