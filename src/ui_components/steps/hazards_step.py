@@ -14,6 +14,16 @@ from src.logging import log_event
 class HazardsStep(BaseHARAStep):
     """Hazards identification step."""
 
+    # Default hazard categories available for selection
+    HAZARD_CATEGORIES = [
+        "electrical",
+        "mechanical",
+        "chemical",
+        "thermal",
+        "biological",
+        "information",
+    ]
+
     def __init__(self, db, client, project_id: str, session_id: str, tool_version: str):
         config = StepConfig(
             step_number=2,
@@ -45,10 +55,22 @@ class HazardsStep(BaseHARAStep):
         self.session_id = session_id
         self.tool_version = tool_version
 
+    def render_pre_generate(self):
+        """Add hazard categories selector before generate button."""
+        st.session_state.setdefault("hazard_categories", self.HAZARD_CATEGORIES.copy())
+        st.multiselect(
+            "Hazard Categories",
+            options=self.HAZARD_CATEGORIES,
+            default=st.session_state.hazard_categories,
+            key="hazard_categories",
+            help="Select which hazard categories to analyze. Each category will be evaluated by a specialized expert.",
+        )
+
     def _create_generator(self) -> Any:
         system_data = self.db.view_get_system_or_default()
         persons_data = {"persons_at_risk": system_data.get("people", [])}
-        return Hazards(to_json(system_data), to_json(persons_data))
+        categories = st.session_state.get("hazard_categories", self.HAZARD_CATEGORIES)
+        return Hazards(to_json(system_data), to_json(persons_data), categories=categories)
 
     def _get_previous_data_for_improve(self) -> Any:
         """Get raw hazards for improvement."""

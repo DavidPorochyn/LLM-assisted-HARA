@@ -10,7 +10,7 @@ from ..common_widgets import show_save_result, feedback_textarea, import_json_se
 from src.system_definition import SystemDefinition
 from src.sanatize import sanatize_system
 from src.editors import edit_string_list, debug_json
-
+from src.logging import log_event
 
 class SystemStep(BaseHARAStep):
     """System definition step - has custom structure (not list-based)."""
@@ -63,6 +63,16 @@ class SystemStep(BaseHARAStep):
 
         self._render_import_section()
 
+    def _log(self, event_type: str, payload: dict):
+        log_event(
+            event_type=event_type,
+            project_id=st.session_state.get("project_id", "0"),
+            session_id=st.session_state.get("session_id"),
+            step="system",
+            tool_version=st.session_state.get("tool_version", "Alpha"),
+            payload=payload,
+        )
+
     def _render_generate_section(self):
         """Custom generate for system step."""
         if st.button("Run Step 1 (Generate System + Persons)"):
@@ -81,6 +91,9 @@ class SystemStep(BaseHARAStep):
                 return
 
             success, err = self.db.view_save_system(data)
+            if success:
+                self._log("generate", {"system_out": data, "use_uml": st.session_state.use_uml})
+
             show_save_result(success, err, "System and persons extracted and saved!")
 
     def _render_improve_section(self):
@@ -94,6 +107,8 @@ class SystemStep(BaseHARAStep):
 
         if st.button("Improve System"):
             system = sanatize_system(self.db.view_get_system_or_default())
+
+            system_before = dict(system)
             previous = json.dumps(system) if system.get("name") else ""
 
             if not previous:
@@ -120,12 +135,22 @@ class SystemStep(BaseHARAStep):
 
             if improved_dict:
                 success, err = self.db.view_save_system(improved_dict)
+                if success:
+                    #print("success improve section")
+                    self._log("improve", {
+                        "system_before": system_before,
+                        "user_feedback": fb,
+                        "system_after": improved_dict,
+                    })
                 show_save_result(success, err, "System improved and saved!")
+
 
     def _render_system_editor(self):
         """Custom editor for system - uses string lists instead of table."""
         st.subheader("Intermediate Result")
         system = sanatize_system(self.db.view_get_system_or_default())
+        system_before = dict(system)
+
 
         with st.form("system_edit_form", border=True):
             c1, c2 = st.columns(2)
@@ -139,10 +164,15 @@ class SystemStep(BaseHARAStep):
             submitted = st.form_submit_button("Save edits")
             if submitted:
                 system = sanatize_system(system)
+
                 success, err = self.db.view_save_system(system)
+                if success:
+                    print("success render system editor")
+                    self._log("edit", {"system_before": system_before, "system_after": system})
+
                 show_save_result(success, err)
 
-        debug_json(system)
+        #debug_json(system)
 
     def _render_import_section(self):
         """Import section for system."""
