@@ -22,20 +22,18 @@ This project is designed to assist safety engineers in the Hazard Analysis and R
 
 ## Installation
 
-### 1. Install Redis Stack
+### 1. Install Graphviz
 
-**macOS (Homebrew):**
+#### macOS
+**Using Homebrew (recommended)**
 ```bash
-brew tap redis-stack/redis-stack
-brew install redis-stack-server
+brew install graphviz
 ```
 
-**Linux:**
+#### linux
+**availiable on many package managers**
 ```bash
-curl -fsSL https://packages.redis.io/gpg | sudo gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg
-echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/redis.list
-sudo apt-get update
-sudo apt-get install redis-stack-server
+$packagemanager$ install graphviz
 ```
 
 ### 2. Make sure you have at least python 3.12 installed.
@@ -59,12 +57,7 @@ source .venv/bin/activate
 
 ## Usage
 
-### 1. Start Redis Stack
-```bash
-redis-stack-server
-```
-
-### 2. Start the UI
+### Start the UI
 In a separate terminal (with the virtual environment activated):
 ```bash
 streamlit run ui.py
