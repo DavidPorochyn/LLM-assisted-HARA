@@ -7,13 +7,14 @@ from ..base_step import BaseHARAStep
 from ..step_config import StepConfig
 from ..json_utils import to_json
 from ..common_widgets import show_save_result
+from ..master_detail_editor import EditField
 from src.physical import PhysicalImpactIdentifier
 from src.sanatize import sanatize_physical_impacts
 from src.editors import debug_json
 
 
 class PhysicalStep(BaseHARAStep):
-    """Physical impacts identification step - has custom editor with truncation."""
+    """Physical impacts identification step."""
 
     def __init__(self, db, client, model: str):
         config = StepConfig(
@@ -30,6 +31,14 @@ class PhysicalStep(BaseHARAStep):
                  "Please complete Step 1 (System) first."),
                 (lambda: bool(db.view_get_hazards_raw().get("hazard_list")),
                  "Please complete Step 2 (Hazards) first."),
+            ],
+            editor_columns=["hazard", "physical_value", "impact_class"],
+            editor_id_field="hazard",
+            editor_edit_fields=[
+                EditField(key="hazard", label="Hazard", field_type="readonly", height=100),
+                EditField(key="physical_value", label="Physical Value", field_type="area", height=100),
+                EditField(key="impact_class", label="Impact Class", field_type="input"),
+                EditField(key="harm_description", label="Harm Description", field_type="area", height=100),
             ],
             editor_key="physical_editor",
             import_list_key="physical_hazards",
@@ -61,64 +70,20 @@ class PhysicalStep(BaseHARAStep):
         generator.output = json.dumps(prev_data, indent=2)
         return generator.improve(user_feedback=feedback)
 
-    def _render_editor_section(self):
-        """Custom editor for physical impacts."""
-        st.subheader("Intermediate Results")
+    def _process_edited_data(self, updated: list[dict]) -> list[dict]:
+        """Process edited data, filtering out empty rows."""
+        new_physicals = []
+        for row in updated:
+            hazard = (row.get("hazard") or "").strip()
+            harm_description = (row.get("harm_description") or "").strip()
 
-        physical_obj = sanatize_physical_impacts(self.db.view_get_physical_or_default())
-        before_state = list(physical_obj)
+            if not hazard and not harm_description:
+                continue
 
-        if not physical_obj:
-            st.info("No physical impacts yet. Run Step 4 to generate.")
-            return
-
-        updated = st.data_editor(
-            physical_obj,
-            width="stretch",
-            hide_index=True,
-            num_rows="dynamic",
-            column_order=["hazard", "harm_description", "physical_value", "impact_class"],
-            column_config={
-                "hazard_id": None,
-                "hazard": st.column_config.TextColumn("Hazard", width="medium"),
-                "harm_description": st.column_config.TextColumn("Harm description", width="medium"),
-                "physical_value": st.column_config.TextColumn("Physical value", width="medium"),
-                "impact_class": st.column_config.TextColumn("Impact class", width="small"),
-            },
-            key="physical_editor_v5",
-        )
-
-        if st.button("Save edits", key="physical_save_v3"):
-            new_physicals = []
-            for row in updated:
-                hazard = (row.get("hazard") or "").strip()
-                harm_description = (row.get("harm_description") or "").strip()
-
-                if not hazard and not harm_description:
-                    continue
-
-                new_physicals.append({
-                    "hazard": hazard,
-                    "harm_description": harm_description,
-                    "physical_value": (row.get("physical_value") or "").strip(),
-                    "impact_class": (row.get("impact_class") or "").strip(),
-                })
-
-            phys = sanatize_physical_impacts(new_physicals)
-            success, err, _ = self.db.view_save_physical_impacts(phys)
-
-            if success:
-                self._log_event(
-                    "edit",
-                    {
-                        "before": before_state,
-                        "after": phys,
-                        "source": "manual_edit",
-                    },
-                )
-
-            show_save_result(success, err)
-
-            show_save_result(success, err)
-
-        debug_json(physical_obj, label="Raw Physical Impacts JSON (debug)")
+            new_physicals.append({
+                "hazard": hazard,
+                "harm_description": harm_description,
+                "physical_value": (row.get("physical_value") or "").strip(),
+                "impact_class": (row.get("impact_class") or "").strip(),
+            })
+        return sanatize_physical_impacts(new_physicals)

@@ -6,6 +6,7 @@ from ..base_step import BaseHARAStep
 from ..step_config import StepConfig
 from ..json_utils import to_json, parse_json_output
 from ..common_widgets import show_save_result
+from ..master_detail_editor import render_master_detail_editor, EditField
 from src.safety_rating import SafetyRatingDetermination, SafetyRatingFactory
 from src.sanatize import sanatize_safety_rating
 from src.editors import edit_records_table, debug_json
@@ -88,7 +89,7 @@ class SafetyRatingStep(BaseHARAStep):
         pass
 
     def _render_editor_section(self):
-        """Custom editor for safety rating with sorted display."""
+        """Custom editor for safety rating with master-detail pattern."""
         st.subheader("Intermediate Results")
 
         assessments = self.db.view_load_assessments()[0] or []
@@ -114,48 +115,52 @@ class SafetyRatingStep(BaseHARAStep):
 
         assessments_sorted = sorted(assessments, key=get_severity_key)
 
-        col_config = {
-            "hazard_description": st.column_config.TextColumn("Hazard", width="large"),
-            "rating": st.column_config.TextColumn(standard_code, width="small"),
-            "reasoning": st.column_config.TextColumn("Reasoning", width="medium"),
-        }
-
-        base_cols = ["hazard_description"]
+        # Build display columns dynamically based on available fields
+        display_columns = ["hazard_description"]
         if assessments_sorted:
             param_cols = [
                 k for k in assessments_sorted[0].keys()
                 if k not in ["hazard_description", "hazard_id", "rating", "reasoning"]
             ]
-            base_cols.extend(param_cols)
-        base_cols.extend(["rating", "reasoning"])
+            display_columns.extend(param_cols)
+        display_columns.extend(["rating", "reasoning"])
 
-        with st.form("safety_rating_edit_form", border=True):
-            updated = edit_records_table(
-                f"Safety Rating ({standard_code})",
-                assessments_sorted,
-                columns=base_cols,
-                key="safety_rating_editor",
-                column_config=col_config,
-            )
-            submitted = st.form_submit_button("Save edits")
-            if submitted:
-                before_state = {"meta": rating_meta, "assessments": assessments}
-                rating_data = {
-                    **rating_meta,
-                    "assessments": updated,
-                }
-                success, err, _ = self.db.view_save_assessments(rating_data)
-                if success:
-                    self._log_event(
-                        "edit",
-                        {
-                            "before": before_state,
-                            "after": rating_data,
-                            "source": "manual_edit",
-                        },
-                    )
+        # Build edit fields - show rating-related fields conditionally
+        edit_fields = [
+            EditField(key="hazard_description", label="Hazard", field_type="readonly", height=100),
+            EditField(key="severity", label="Severity (S)", field_type="input"),
+            EditField(key="frequency", label="Exposure/Frequency (E/F)", field_type="input"),
+            EditField(key="possibility", label="Controllability/Possibility (C/P)", field_type="input"),
+            EditField(key="rating", label=f"{standard_code} Rating", field_type="input"),
+            EditField(key="reasoning", label="Reasoning", field_type="area", height=200),
+        ]
 
-                show_save_result(success, err)
+        def on_save(updated_data: list[dict]):
+            before_state = {"meta": rating_meta, "assessments": assessments}
+            rating_data = {
+                **rating_meta,
+                "assessments": updated_data,
+            }
+            success, err, _ = self.db.view_save_assessments(rating_data)
+            if success:
+                self._log_event(
+                    "edit",
+                    {
+                        "before": before_state,
+                        "after": rating_data,
+                        "source": "manual_edit",
+                    },
+                )
+
+        render_master_detail_editor(
+            title=f"Review Safety Ratings ({standard_code})",
+            state_key="safety_rating_editor",
+            data_list=assessments_sorted,
+            id_field="hazard_description",
+            display_columns=display_columns,
+            edit_fields=edit_fields,
+            on_save=on_save,
+        )
 
         debug_json({"meta": rating_meta, "assessments": assessments}, label="Raw Safety Rating JSON (debug)")
 

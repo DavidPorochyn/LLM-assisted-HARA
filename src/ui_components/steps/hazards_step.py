@@ -6,6 +6,7 @@ from typing import Any
 from ..base_step import BaseHARAStep
 from ..step_config import StepConfig
 from ..json_utils import to_json
+from ..master_detail_editor import EditField
 from src.hazards import Hazards
 from src.sanatize import sanatize_hazards
 
@@ -36,13 +37,20 @@ class HazardsStep(BaseHARAStep):
                 (lambda: bool(db.view_get_system_or_default().get("name")),
                  "Please complete Step 1 first."),
             ],
-            editor_columns=["hazard_id", "description", "hazard_category", "person_affected"],
+            editor_columns=["hazard_id", "description", "hazard_category"],
             editor_column_config={
                 "hazard_id": st.column_config.TextColumn("ID", width="small", disabled=True),
                 "description": st.column_config.TextColumn("Description", width="large"),
                 "hazard_category": st.column_config.TextColumn("Category", width="medium"),
                 "person_affected": st.column_config.TextColumn("Person affected", width="medium"),
             },
+            editor_id_field="hazard_id",
+            editor_edit_fields=[
+                EditField(key="hazard_id", label="ID", field_type="readonly"),
+                EditField(key="hazard_category", label="Category", field_type="input"),
+                EditField(key="person_affected", label="Person Affected", field_type="area", height=68),
+                EditField(key="description", label="Description", field_type="area", height=150),
+            ],
             editor_key="hazards_editor",
             import_list_key="hazard_list",
             output_default_key="hazard_list",

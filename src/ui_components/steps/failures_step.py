@@ -7,13 +7,14 @@ from ..base_step import BaseHARAStep
 from ..step_config import StepConfig
 from ..json_utils import to_json
 from ..common_widgets import show_save_result
+from ..master_detail_editor import EditField
 from src.actuators import FailureModeGenerator
 from src.sanatize import sanatize_failures
 from src.editors import debug_json
 
 
 class FailuresStep(BaseHARAStep):
-    """Failure modes identification step - has custom editor with truncation."""
+    """Failure modes identification step."""
 
     def __init__(self, db, client, model: str):
         config = StepConfig(
@@ -32,6 +33,14 @@ class FailuresStep(BaseHARAStep):
                  "Please complete Step 2 (Hazards) first."),
                 (lambda: bool(db.view_get_physical_raw().get("physical_hazards")),
                  "Please complete Step 4 (Physical Impacts) first."),
+            ],
+            editor_columns=["actuator", "failure_mode", "failure_description"],
+            editor_id_field="actuator",
+            editor_edit_fields=[
+                EditField(key="actuator", label="Actuator", field_type="input"),
+                EditField(key="failure_mode", label="Failure Mode", field_type="input"),
+                EditField(key="failure_description", label="Failure Description", field_type="area", height=120),
+                EditField(key="hazard_description", label="Linked Hazard", field_type="readonly", height=120),
             ],
             editor_key="failures_editor",
             import_list_key="failures",
@@ -71,53 +80,23 @@ class FailuresStep(BaseHARAStep):
         generator.output = json.dumps(prev_data, indent=2)
         return generator.improve(user_feedback=feedback)
 
-    def _render_editor_section(self):
-        """Custom editor for failure modes."""
-        st.subheader("Intermediate Results")
+    def _process_edited_data(self, updated: list[dict]) -> list[dict]:
+        """Process edited data, filtering out empty rows."""
+        new_failures = []
+        for row in updated:
+            actuator = (row.get("actuator") or "").strip()
+            failure_mode = (row.get("failure_mode") or "").strip()
+            failure_description = (row.get("failure_description") or "").strip()
 
-        failures_obj = sanatize_failures(self.db.view_get_failures_or_default())
+            if not actuator and not failure_mode and not failure_description:
+                continue
 
-        if not failures_obj:
-            st.info("No failure modes yet.")
-            return
-
-        updated = st.data_editor(
-            failures_obj,
-            width="stretch",
-            hide_index=True,
-            num_rows="dynamic",
-            column_config={
-                "actuator": st.column_config.TextColumn("Actuator", width="medium"),
-                "failure_mode": st.column_config.TextColumn("Failure mode", width="small"),
-                "failure_description": st.column_config.TextColumn("Failure description", width="large"),
-                "hazard_description": st.column_config.TextColumn("Hazard", width="large"),
-                "hazard_category": st.column_config.TextColumn("Category", width="small"),
-                "person_affected": st.column_config.TextColumn("Person", width="small"),
-            },
-            key="failures_editor",
-        )
-
-        if st.button("Save edits", key="failures_save"):
-            new_failures = []
-            for row in updated:
-                actuator = (row.get("actuator") or "").strip()
-                failure_mode = (row.get("failure_mode") or "").strip()
-                failure_description = (row.get("failure_description") or "").strip()
-
-                if not actuator and not failure_mode and not failure_description:
-                    continue
-
-                new_failures.append({
-                    "actuator": actuator,
-                    "failure_mode": failure_mode,
-                    "failure_description": failure_description,
-                    "hazard_description": (row.get("hazard_description") or "").strip(),
-                    "hazard_category": (row.get("hazard_category") or "").strip(),
-                    "person_affected": (row.get("person_affected") or "").strip(),
-                })
-
-            failures = sanatize_failures(new_failures)
-            success, err, _ = self.db.view_save_failures(failures)
-            show_save_result(success, err)
-
-        debug_json(failures_obj, label="Raw Failure Modes JSON (debug)")
+            new_failures.append({
+                "actuator": actuator,
+                "failure_mode": failure_mode,
+                "failure_description": failure_description,
+                "hazard_description": (row.get("hazard_description") or "").strip(),
+                "hazard_category": (row.get("hazard_category") or "").strip(),
+                "person_affected": (row.get("person_affected") or "").strip(),
+            })
+        return sanatize_failures(new_failures)

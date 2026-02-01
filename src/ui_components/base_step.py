@@ -12,6 +12,7 @@ from .common_widgets import (
     feedback_textarea,
     import_json_section,
 )
+from .master_detail_editor import render_master_detail_editor, EditField
 from src.editors import edit_records_table, debug_json
 from src.logging import log_event
 
@@ -158,35 +159,50 @@ class BaseHARAStep(ABC):
         debug_json(data, label=f"Raw {self.config.title} JSON (debug)")
 
     def render_editor(self, data: list[dict]):
-        """Override to customize editor. Default uses edit_records_table."""
+        """Override to customize editor. Default uses master-detail editor."""
         before_raw = self.config.get_data_func()
 
-        with st.form(f"{self.config.editor_key}_form", border=True):
-            updated = edit_records_table(
-                self.config.title,
-                data,
-                columns=self.config.editor_columns,
-                key=self.config.editor_key,
-                column_config=self.config.editor_column_config,
-            )
-            submitted = st.form_submit_button("Save edits")
-            if submitted:
-                processed = self._process_edited_data(updated)
-                result = self.config.save_data_func(processed)
-                success = result[0] if isinstance(result, tuple) else result
-                err = result[1] if isinstance(result, tuple) and len(result) > 1 else ""
+        # Build edit fields from config
+        edit_fields = self.config.editor_edit_fields
+        if not edit_fields and self.config.editor_columns:
+            # Fallback: auto-generate from editor_columns if edit_fields not specified
+            edit_fields = [
+                EditField(
+                    key=col,
+                    field_type="readonly" if self.config.editor_column_config.get(col, {}).get("disabled") else "input"
+                )
+                for col in self.config.editor_columns
+            ]
 
-                if success:
-                    self._log_event(
-                        "edit",
-                        {
-                            "before": before_raw,
-                            "after": processed,
-                            "source": "manual_edit",
-                        },
-                    )
+        id_field = self.config.editor_id_field or (
+            self.config.editor_columns[0] if self.config.editor_columns else "id"
+        )
 
-                show_save_result(success, err)
+        def on_save(updated_data: list[dict]):
+            processed = self._process_edited_data(updated_data)
+            result = self.config.save_data_func(processed)
+            success = result[0] if isinstance(result, tuple) else result
+            err = result[1] if isinstance(result, tuple) and len(result) > 1 else ""
+
+            if success:
+                self._log_event(
+                    "edit",
+                    {
+                        "before": before_raw,
+                        "after": processed,
+                        "source": "manual_edit",
+                    },
+                )
+
+        render_master_detail_editor(
+            title=f"Review {self.config.title}",
+            state_key=self.config.editor_key,
+            data_list=data,
+            id_field=id_field,
+            display_columns=self.config.editor_columns,
+            edit_fields=edit_fields,
+            on_save=on_save,
+        )
 
 
 

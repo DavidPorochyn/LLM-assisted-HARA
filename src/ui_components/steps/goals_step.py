@@ -7,6 +7,7 @@ from ..base_step import BaseHARAStep
 from ..step_config import StepConfig
 from ..json_utils import to_json
 from ..common_widgets import show_save_result
+from ..master_detail_editor import EditField
 from src.safety_goals import SafetyGoals
 from src.sanatize import sanatize_safety_goals
 from src.editors import edit_records_table, debug_json
@@ -28,7 +29,14 @@ class GoalsStep(BaseHARAStep):
                 (lambda: bool(db.view_get_hazards_raw().get("hazard_list")),
                  "Please complete previous steps first."),
             ],
-            editor_columns=["goal_id", "goal_description", "hazard_description", "hazard_category", "person_affected"],
+            editor_columns=["goal_description"],
+            editor_id_field="goal_description",
+            editor_edit_fields=[
+                EditField(key="goal_description", label="Safety Goal", field_type="area", height=150),
+                EditField(key="hazard_description", label="Linked Hazard Context", field_type="readonly", height=150),
+                EditField(key="hazard_category", label="Hazard Category", field_type="readonly"),
+                EditField(key="person_affected", label="Person Affected", field_type="readonly"),
+            ],
             editor_column_config={
                 "goal_id": st.column_config.TextColumn("ID", width="small", disabled=True),
                 "goal_description": st.column_config.TextColumn("Goal Description", width="large"),
@@ -65,29 +73,17 @@ class GoalsStep(BaseHARAStep):
         generator.output = json.dumps(prev_data)
         return generator.improve(user_feedback=feedback)
 
-    def render_editor(self, data: list[dict]):
-        """Custom editor that transforms data back to nested format on save."""
-        with st.form("safety_goals_edit_form", border=True):
-            updated = edit_records_table(
-                self.config.title,
-                data,
-                columns=self.config.editor_columns,
-                key=self.config.editor_key,
-                column_config=self.config.editor_column_config,
-            )
-            submitted = st.form_submit_button("Save edits")
-            if submitted:
-                goals_list = []
-                for row in updated:
-                    goals_list.append({
-                        "hazard": {
-                            "description": row.get("hazard_description", ""),
-                            "hazard_category": row.get("hazard_category", ""),
-                            "person_affected": [p.strip() for p in row.get("person_affected", "").split(",") if p.strip()],
-                            "importance_score": 0.0,
-                        },
-                        "goal_description": row.get("goal_description", ""),
-                    })
-                goals_to_save = {"safety_goals": goals_list}
-                success, err, _ = self.db.view_save_goals(goals_to_save)
-                show_save_result(success, err)
+    def _process_edited_data(self, updated: list[dict]) -> dict:
+        """Transform flat edited data back to nested format for storage."""
+        goals_list = []
+        for row in updated:
+            goals_list.append({
+                "hazard": {
+                    "description": row.get("hazard_description", ""),
+                    "hazard_category": row.get("hazard_category", ""),
+                    "person_affected": [p.strip() for p in row.get("person_affected", "").split(",") if p.strip()],
+                    "importance_score": 0.0,
+                },
+                "goal_description": row.get("goal_description", ""),
+            })
+        return {"safety_goals": goals_list}
