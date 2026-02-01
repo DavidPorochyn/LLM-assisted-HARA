@@ -57,11 +57,11 @@ class HazardsStep(BaseHARAStep):
 
     def render_pre_generate(self):
         """Add hazard categories selector before generate button."""
-        st.session_state.setdefault("hazard_categories", self.HAZARD_CATEGORIES.copy())
+        if "hazard_categories" not in st.session_state:
+            st.session_state.hazard_categories = self.HAZARD_CATEGORIES.copy()
         st.multiselect(
             "Hazard Categories",
             options=self.HAZARD_CATEGORIES,
-            default=st.session_state.hazard_categories,
             key="hazard_categories",
             help="Select which hazard categories to analyze. Each category will be evaluated by a specialized expert.",
         )
