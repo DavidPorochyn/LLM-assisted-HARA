@@ -78,15 +78,15 @@ st.session_state.setdefault("use_uml", False)
 # Create Tabs
 # =============================================================================
 tabs = st.tabs([
-    "1: System & Persons",
-    "2: Hazards",
-    "3: Safety Rating",
-    "4: Physical Impacts",
-    "5: Failure Modes",
-    "6: Safety Goals",
-    "7: Safety Requirements",
-    "8: Results",
-    "9: Hazard Inspector",
+    "🖥️ System & Persons",
+    "⚠️ Hazards",
+    "📊 Safety Rating",
+    "💥 Physical Impacts",
+    "🔧 Failure Modes",
+    "🎯 Safety Goals",
+    "📋 Safety Requirements",
+    "📈 Results",
+    "🔍 Hazard Inspector",
 ])
 
 # =============================================================================

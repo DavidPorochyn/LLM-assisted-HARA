@@ -1,5 +1,6 @@
 """System definition step for HARA UI."""
 import json
+import pandas as pd
 import streamlit as st
 from typing import Any
 
@@ -146,33 +147,85 @@ class SystemStep(BaseHARAStep):
 
 
     def _render_system_editor(self):
-        """Custom editor for system - uses string lists instead of table."""
-        st.subheader("Intermediate Result")
+        """Custom editor for system - uses dashboard style with tabs."""
+        st.subheader("System Definition Dashboard")
         system = sanatize_system(self.db.view_get_system_or_default())
         system_before = dict(system)
 
+        # Section 1: System Details (Name and Description)
+        with st.container(border=True):
+            new_name = st.text_input("System Name", value=system.get("name", ""))
 
-        with st.form("system_edit_form", border=True):
-            c1, c2 = st.columns(2)
-            with c1:
-                system["components"] = edit_string_list("Components", system.get("components", []), key="sys_components")
-                system["actuators"] = edit_string_list("Actuators", system.get("actuators", []), key="sys_actuators")
-            with c2:
-                system["environment"] = edit_string_list("Environment", system.get("environment", []), key="sys_environment")
-                system["people"] = edit_string_list("People at Risk", system.get("people", []), key="sys_people")
+            st.write("**System Description**")
+            new_desc = st.text_area(
+                "System Description",
+                value=system.get("description", ""),
+                height=300,
+                label_visibility="collapsed",
+                help="Describe the system structure and behavior here.",
+            )
 
-            submitted = st.form_submit_button("Save edits")
-            if submitted:
-                system = sanatize_system(system)
+            # Auto-save name/description changes
+            if new_name != system.get("name") or new_desc != system.get("description"):
+                system["name"] = new_name
+                system["description"] = new_desc
+                self.db.view_save_system(system)
 
-                success, err = self.db.view_save_system(system)
-                if success:
-                    print("success render system editor")
-                    self._log("edit", {"system_before": system_before, "system_after": system})
+        st.markdown("### System Elements")
 
-                show_save_result(success, err)
+        # Section 2: Tabbed List Editors
+        list_tabs = st.tabs([
+            "🧩 Components",
+            "⚡ Actuators",
+            "🌍 Environment",
+            "👥 People at Risk",
+        ])
 
-        #debug_json(system)
+        def render_list_tab(tab, key: str, label: str):
+            with tab:
+                current_list = system.get(key, [])
+                if not isinstance(current_list, list):
+                    current_list = []
+
+                # Ensure list items are strings
+                clean_list = [str(x) for x in current_list if x is not None]
+
+                # Create DataFrame with proper string type
+                if clean_list:
+                    df = pd.DataFrame({"Name": clean_list})
+                    df["Name"] = df["Name"].astype(str)
+                else:
+                    df = pd.DataFrame({"Name": pd.Series(dtype="str")})
+
+                updated_df = st.data_editor(
+                    df,
+                    num_rows="dynamic",
+                    use_container_width=True,
+                    key=f"editor_{key}",
+                    hide_index=True,
+                    height=400,
+                    column_config={
+                        "Name": st.column_config.TextColumn(
+                            label,
+                            width="large",
+                            required=True,
+                        )
+                    },
+                )
+
+                new_list = [str(x) for x in updated_df["Name"].tolist() if str(x).strip()]
+
+                if new_list != current_list:
+                    system[key] = new_list
+                    system_sanitized = sanatize_system(system)
+                    success, err = self.db.view_save_system(system_sanitized)
+                    if success:
+                        self._log("edit", {"system_before": system_before, "system_after": system_sanitized})
+
+        render_list_tab(list_tabs[0], "components", "Component Name")
+        render_list_tab(list_tabs[1], "actuators", "Actuator Name")
+        render_list_tab(list_tabs[2], "environment", "Environmental Factor")
+        render_list_tab(list_tabs[3], "people", "Person / Group")
 
     def _render_import_section(self):
         """Import section for system."""
