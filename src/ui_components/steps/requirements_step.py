@@ -96,3 +96,13 @@ class RequirementsStep(BaseHARAStep):
                 "allocation": allocations,
             })
         return {"safety_requirements": reqs_list}
+
+    def _post_edit(self, before: Any, after: Any):
+        self._log_event(
+            "edit",
+            {
+                "before": before,
+                "after": after,
+                "source": "manual_edit",
+            },
+        )

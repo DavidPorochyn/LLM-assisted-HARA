@@ -100,3 +100,13 @@ class FailuresStep(BaseHARAStep):
                 "person_affected": (row.get("person_affected") or "").strip(),
             })
         return sanatize_failures(new_failures)
+
+    def _post_edit(self, before: Any, after: Any):
+        self._log_event(
+            "edit",
+            {
+                "before": before,
+                "after": after,
+                "source": "manual_edit",
+            },
+        )
