@@ -69,7 +69,6 @@ class HazardsStep(BaseHARAStep):
         st.multiselect(
             "Hazard Categories",
             options=self.HAZARD_CATEGORIES,
-            default=st.session_state.hazard_categories,
             key="hazard_categories",
             help="Select which hazard categories to analyze. Each category will be evaluated by a specialized expert.",
         )
