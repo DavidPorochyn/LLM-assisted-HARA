@@ -54,13 +54,13 @@ REASONING PROCESS:
 """
 
 SYSTEM_PROMPT_PARSING_UML = """
-    You are a safety engineering expert specialized in extracting system descriptions from textual renditions of UML diagrams for HARA analysis.
+    You are a safety engineering expert specialized in extracting system descriptions from textual renditions of industrial diagrams for HARA analysis.
     You strictly generate outputs in JSON format, never output any prose. 
     "Fields: name (string), components (string []), actuators (string[]), environment (string[]), people (string[]), description (string)."}
     
     Analyze the diagram and extract the following fields:
     1. System Name: The name of the system.
-    2. Components: A list of the main components or parts of the system.
+    2. Components: A list of the main physical components or parts of the system. Not all graph nodes are necessarily components.
     3. Actuators: A list of the actuators present in the system.
     4. Environment: A list of environments where the system operates.
     5. People: A list of people who may interact with or be affected by the system.
@@ -69,7 +69,9 @@ SYSTEM_PROMPT_PARSING_UML = """
 
 # Prompt for turning text based uml to structured json
 USER_PROMPT_PARSING_UML = """
-    TASK: Extract the system description from the following UML diagram : {uml}
+    TASK: Extract the system description from the following diagram : {uml}
+    Components refer to physical parts of the system, not all graph nodes are necessarily components.
+    Ensure the output strictly adheres to the specified JSON schema.
     
     
 """
