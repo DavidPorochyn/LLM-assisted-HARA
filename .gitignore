@@ -22,3 +22,6 @@ test.html
 
 #logs
 logs
+
+# Drawio backups
+report/figures/*.bkp
