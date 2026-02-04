@@ -23,9 +23,8 @@ class StepConfig:
     editor_column_config: dict = field(default_factory=dict)
     editor_key: str = ""
 
-    # Master-detail editor configuration
-    editor_id_field: str = ""  # Field to use as row identifier
-    editor_edit_fields: list = field(default_factory=list)  # List of EditField configs
+    editor_id_field: str = ""
+    editor_edit_fields: list = field(default_factory=list)
 
     import_list_key: str | None = None
 

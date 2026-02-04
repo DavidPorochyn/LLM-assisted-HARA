@@ -17,7 +17,6 @@ def edit_string_list(label: str, values: list[str], key: str) -> list[str]:
         s = str(v).strip()
         if s:
             out.append(s)
-    # optional: de-dup while keeping order
     dedup = list(dict.fromkeys(out))
     return dedup
 
@@ -32,7 +31,7 @@ def edit_records_table(
     for c in columns:
         if c not in df.columns:
             df[c] = ""
-    df = df[columns]  # keep table focused
+    df = df[columns]
     edited = st.data_editor(
         df,
         num_rows="dynamic",

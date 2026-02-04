@@ -17,7 +17,7 @@ class EditField:
     """Configuration for an editable field in the detail view."""
     key: str
     label: str = ""
-    field_type: str = "input"  # "input", "area", or "readonly"
+    field_type: str = "input"
     height: int | None = None
 
     def __post_init__(self):
@@ -51,7 +51,6 @@ def render_master_detail_editor(
     """
     st.subheader(title)
 
-    # Ensure data_list is a list
     if not isinstance(data_list, list):
         if isinstance(data_list, dict):
             for v in data_list.values():
@@ -61,7 +60,6 @@ def render_master_detail_editor(
         if not isinstance(data_list, list):
             data_list = []
 
-    # Header with Add button
     col_header, col_add = st.columns([4, 1])
     with col_header:
         if not data_list:
@@ -82,11 +80,9 @@ def render_master_detail_editor(
     if not data_list:
         return data_list
 
-    # MASTER VIEW: Summary Table
     df = pd.DataFrame(data_list)
     display_df = df.copy()
 
-    # Convert all display columns to string for safe display
     for col in display_columns:
         if col in display_df.columns:
             display_df[col] = display_df[col].apply(
@@ -104,7 +100,6 @@ def render_master_detail_editor(
         key=f"table_{state_key}",
     )
 
-    # DETAIL VIEW: Edit Form
     selected_indices = selection.selection.rows if selection.selection else []
 
     if selected_indices:
@@ -123,7 +118,6 @@ def render_master_detail_editor(
                 ftype = field.field_type
                 height = field.height
 
-                # Handle nested objects (dicts/lists) by converting to JSON string
                 raw_val = updated_item.get(key, "")
                 if isinstance(raw_val, (dict, list)):
                     curr_val = json.dumps(raw_val, indent=2)
@@ -141,9 +135,8 @@ def render_master_detail_editor(
                         label,
                         value=curr_val,
                         height=height or 100,
-                        key=f"field_{state_key}_{key}",
+                        key=f"field_{state_key}_{index}_{key}",
                     )
-                    # Try to parse back to JSON if it was an object
                     if isinstance(raw_val, (dict, list)):
                         try:
                             updated_item[key] = json.loads(new_val)
@@ -152,11 +145,11 @@ def render_master_detail_editor(
                     else:
                         updated_item[key] = new_val
 
-                else:  # input
+                else:
                     updated_item[key] = st.text_input(
                         label,
                         value=curr_val,
-                        key=f"field_{state_key}_{key}",
+                        key=f"field_{state_key}_{index}_{key}",
                     )
 
             col_save, col_del = st.columns([1, 1])
