@@ -143,7 +143,7 @@ def render_interactive_graphviz(dot, height=600):
 # Graph generation
 # =========================================================================
 
-def wrap_text(text, width=40, point_size=10):
+def wrap_text(text, width=40, point_size=14):
     """
     Wrap text for Graphviz HTML labels.
     Dedent, wrap lines, and wrap each line in FONT.
@@ -376,7 +376,7 @@ def _generate_hara_graph(hazard_id, data_manager: _db.SafetyDataManager):
                         </TR>
                         <TR>
                             <TD ALIGN="RIGHT">
-                                <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" BGCOLOR="white">         
+                                <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0"  CELLPADDING="4" BGCOLOR="white">         
                                     <TR>
                                         <TD ALIGN="LEFT">
                                             <b>Allocations</b>

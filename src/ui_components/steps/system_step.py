@@ -200,7 +200,7 @@ class SystemStep(BaseHARAStep):
                 updated_df = st.data_editor(
                     df,
                     num_rows="dynamic",
-                    use_container_width=True,
+                    width='stretch',
                     key=f"editor_{key}",
                     hide_index=True,
                     height=400,

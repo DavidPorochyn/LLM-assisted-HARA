@@ -9,7 +9,7 @@ from src.config.JSON_schemas import SystemDescription, SingleHazard, HazardListO
 
 # Configure logging for database operations
 logger = logging.getLogger(__name__)
-logger.setLevel(logging.DEBUG)
+logger.setLevel(logging.INFO)
 
 # Add file handler if not already configured
 if not logger.handlers:
@@ -131,6 +131,17 @@ class SafetyDataManager:
             self._get_deterministic_id(goal_desc)
             for goal_desc in data_obj.safety_goal
         ]
+
+        # removes unknown goals
+        sanitzsed_g_ids = [
+            gid for gid in goal_ids if gid in self.get_goals()
+        ]
+
+        for i, gid in enumerate(goal_ids):
+            if gid not in sanitzsed_g_ids:
+                logger.warning(f"Safety requirement '''{data_obj.description}''' referenced unknown safety goal: '''{data_obj.safety_goal[i]}'''")
+
+        goal_ids = sanitzsed_g_ids
 
         data_dict = data_obj.model_dump(mode="json")
         data_dict["id"] = r_id
