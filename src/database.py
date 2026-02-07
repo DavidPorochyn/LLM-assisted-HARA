@@ -28,9 +28,32 @@ if not logger.handlers:
 class SafetyDataManager:
     def __init__(self, redis_client):
         self.r = redis_client
+    
+    def _strip_wrapping(self, s: str) -> str:
+        PAIRS = {
+            '"': '"',
+            "'": "'",
+            "(": ")",
+            "[": "]",
+            "{": "}",
+        }
+
+        if len(s) < 2:
+            return s
+
+        start = s[0]
+        end = s[-1]
+
+        if start in PAIRS and PAIRS[start] == end:
+            return self._strip_wrapping(s[1:-1])
+
+        return s
+
 
     def _get_deterministic_id(self, content: str) -> str:
         # Use a project-specific namespace (salt)
+        sanitized = self._strip_wrapping(content)
+        content = sanitized.lower()
         namespace = uuid.UUID('6ba7b810-9dad-11d1-80b4-00c04fd430c8') 
         return str(uuid.uuid5(namespace, content))
     
@@ -139,7 +162,7 @@ class SafetyDataManager:
 
         for i, gid in enumerate(goal_ids):
             if gid not in sanitzsed_g_ids:
-                logger.warning(f"Safety requirement '''{data_obj.description}''' referenced unknown safety goal: '''{data_obj.safety_goal[i]}'''")
+                logger.warning(f"Safety requirement \n:'''{data_obj.description}'''\n referenced unknown safety goal: \n'''{data_obj.safety_goal[i]}'''")
 
         goal_ids = sanitzsed_g_ids
 
