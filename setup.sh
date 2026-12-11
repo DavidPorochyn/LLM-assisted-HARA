@@ -5,14 +5,19 @@
 
 echo "Looking for Python..."
 
-# Find the correct Python command (python3 or python)
-if command -v python3 &>/dev/null; then
-    PYTHON_CMD="python3"
-elif command -v python &>/dev/null; then
-    PYTHON_CMD="python"
-else
-    echo "Error: Python 3 is not found on your system."
-    echo "Please install Python 3 and try again."
+# Find a Python 3.12+ command, preferring explicitly versioned ones
+# (on macOS, plain python3 is often the older system Python)
+PYTHON_CMD=""
+for cmd in python3.13 python3.12 python3 python; do
+    if command -v "$cmd" &>/dev/null && "$cmd" -c 'import sys; sys.exit(sys.version_info < (3, 12))' &>/dev/null; then
+        PYTHON_CMD="$cmd"
+        break
+    fi
+done
+
+if [ -z "$PYTHON_CMD" ]; then
+    echo "Error: Python 3.12 or newer is not found on your system."
+    echo "Please install Python 3.12+ and try again."
     exit 1
 fi
 

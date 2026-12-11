@@ -150,10 +150,12 @@ class AiSuiteClient:
         raw_response = sanitize(response)
         self._print_token_usage(response, model)
 
+        last_error = None
         for _ in range(10):
                 try:
                     return check_json_validity(raw_response, schema)
                 except (ValidationError, json.JSONDecodeError) as e:
+                    last_error = e
                     error_message = 'There was an error while parsing the answer:\n'
                     if isinstance(e, ValidationError):
                         # Format Pydantic errors into a concise list
@@ -168,7 +170,7 @@ class AiSuiteClient:
                     fix_prompt = raw_response + error_message + fix_message
                     raw_response = self.generate_response(fix_prompt, model, temperature, system_message)
 
-        raise
+        raise ValueError("Model did not return valid JSON after 10 attempts") from last_error
 
     def check_plausibility(self, system_message:str, model:str, temperature: float, to_verify:str) -> str:
         """Checks if a generated json seems plausible given the system prompt
@@ -216,6 +218,7 @@ class AiSuiteClient:
 
         :return: The original json_string if valid, or raises an error if invalid.
         """
+        last_error = None
         for i in range(10):
             try:
                 response = self.generate_response_json(prompt, model, temperature, system_message, schema)
@@ -223,7 +226,8 @@ class AiSuiteClient:
                 system_prompt = system_message + f"\nAnswer ONLY in minified JSON according to the following schema:\n{schema.model_json_schema()}"
                 response = self.check_plausibility(system_prompt, model, temperature, response)
                 return response
-            except:
+            except Exception as e:
+                last_error = e
                 continue
-        raise
+        raise ValueError("Model did not return a plausible response after 10 attempts") from last_error
 
