@@ -55,8 +55,8 @@ sudo dnf install graphviz   # Fedora
 
 ### 3. Clone the repository:
 ```bash
-git clone https://github.com/DavidPorochyn/rcs-llm-1.git
-cd rcs-llm-1
+git clone https://github.com/DavidPorochyn/LLM-assisted-HARA.git
+cd LLM-assisted-HARA
 ```
 
 ### 4. Run the setup.sh script:
